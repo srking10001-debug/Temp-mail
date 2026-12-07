@@ -665,439 +665,446 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
-<title>SR King Temp Mail • __DOMAIN__</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>SR KING — Private Temp Mail (__DOMAIN__)</title>
+<meta name="description" content="Private, ultra-fast disposable @__DOMAIN__ email & auto-OTP vault with 2-second live sync." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Syne:wght@700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>
 <style>
   :root {
-    --bg: #050814;
-    --bg2: #0a1024;
-    --glass: rgba(13, 20, 38, 0.68);
-    --solid: #0b1224;
-    --border: rgba(255, 255, 255, 0.09);
-    --border-hi: rgba(255, 255, 255, 0.18);
-    --text: #f8fafc;
-    --muted: #94a3b8;
+    --bg: #07090d;
+    --surface: #0d1118;
+    --surface-2: #121822;
+    --line: rgba(255, 255, 255, 0.09);
+    --line-strong: rgba(255, 255, 255, 0.18);
+    --text: #f3f5f8;
+    --muted: #8a94a6;
     --emerald: #10b981;
-    --cyan: #06b6d4;
-    --violet: #8b5cf6;
+    --emerald-bright: #34d399;
+    --gold: #d4a853;
     --danger: #ef4444;
     --warn: #f59e0b;
+    --font-display: "Syne", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-sans: "Space Grotesk", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-    background: radial-gradient(1200px circle at 50% -10%, #101b38 0%, #060a18 48%, #03050c 100%);
-    color: var(--text); min-height: 100vh; overflow-x: hidden; line-height: 1.45;
+  html, body {
+    background: var(--bg); color: var(--text);
+    font-family: var(--font-sans); min-height: 100vh;
+    overflow-x: hidden; line-height: 1.45;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 
-  /* Soft studio ambient bloom (clean, zero clutter) */
-  .studio-bloom {
+  /* Subtle Architectural Studio Gradient (Zero Neon Slop) */
+  .studio-bg {
     position: fixed; inset: 0; pointer-events: none; z-index: 0;
     background:
-      radial-gradient(520px circle at 20% 12%, rgba(16, 185, 129, 0.12), transparent 60%),
-      radial-gradient(480px circle at 82% 16%, rgba(139, 92, 246, 0.13), transparent 60%),
-      radial-gradient(600px circle at 50% 95%, rgba(6, 182, 212, 0.08), transparent 60%);
+      radial-gradient(900px circle at 50% 0%, rgba(26, 36, 54, 0.55) 0%, transparent 55%),
+      radial-gradient(500px circle at 85% 20%, rgba(16, 185, 129, 0.08) 0%, transparent 60%);
   }
 
   .wrap {
-    position: relative; z-index: 1; max-width: 840px; margin: 0 auto;
-    padding: 14px 14px 56px;
+    position: relative; z-index: 1; max-width: 880px; margin: 0 auto;
+    padding: max(14px, env(safe-area-inset-top)) 14px 64px;
   }
 
-  /* Header */
-  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
-  .brand { display: flex; align-items: center; gap: 11px; }
-  .logo-badge {
-    width: 42px; height: 42px; border-radius: 14px;
-    background: linear-gradient(145deg, #34d399 0%, #10b981 45%, #0891b2 100%);
-    display: grid; place-items: center; font-weight: 900; font-size: 16px; color: #02140e;
-    box-shadow:
-      0 10px 26px rgba(16, 185, 129, 0.38),
-      inset 0 2px 3px rgba(255, 255, 255, 0.55),
-      inset 0 -3px 6px rgba(0, 0, 0, 0.35);
+  /* Editorial Top Navigation */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding-bottom: 12px; border-bottom: 1px solid var(--line); margin-bottom: 16px;
   }
-  .b-title { font-size: 17px; font-weight: 900; letter-spacing: -0.025em; }
-  .b-sub { font-size: 11.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
-  .live-dot {
-    width: 7px; height: 7px; border-radius: 50%; background: var(--emerald);
-    box-shadow: 0 0 10px var(--emerald); animation: pulseLive 2.2s ease-in-out infinite;
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-mark {
+    width: 36px; height: 36px; border-radius: 10px;
+    background: #f3f5f8; color: #07090d;
+    display: grid; place-items: center; font-family: var(--font-display);
+    font-weight: 800; font-size: 14px; letter-spacing: -0.04em;
   }
-  @keyframes pulseLive { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.8); } }
+  .b-title { font-family: var(--font-display); font-size: 15.5px; font-weight: 800; letter-spacing: -0.02em; }
+  .b-sub { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--emerald-bright); box-shadow: 0 0 8px var(--emerald); }
 
   .nav-right { display: flex; align-items: center; gap: 8px; }
   .btn-admin {
     display: none; align-items: center; gap: 6px;
-    background: linear-gradient(145deg, rgba(139, 92, 246, 0.32), rgba(6, 182, 212, 0.24));
-    border: 1px solid rgba(196, 181, 253, 0.45); color: #f3e8ff;
-    padding: 7px 13px; border-radius: 999px; font-size: 12.5px; font-weight: 800;
-    cursor: pointer; box-shadow: 0 8px 22px rgba(139, 92, 246, 0.25), inset 0 1px 1px rgba(255,255,255,0.28);
-    transition: transform 0.15s;
+    background: rgba(212, 168, 83, 0.14); border: 1px solid rgba(212, 168, 83, 0.5);
+    color: #f6d88b; padding: 7px 12px; border-radius: 8px;
+    font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; cursor: pointer;
+    min-height: 36px;
   }
   .btn-admin.show { display: inline-flex; }
-  .btn-admin:active { transform: scale(0.95); }
-
   .user-pill {
     display: none; align-items: center; gap: 7px;
-    background: rgba(15, 23, 42, 0.78); border: 1px solid var(--border-hi);
-    padding: 4px 11px 4px 5px; border-radius: 999px; font-size: 12px; font-weight: 700;
-    cursor: pointer; backdrop-filter: blur(14px);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255,255,255,0.12);
+    background: var(--surface); border: 1px solid var(--line-strong);
+    padding: 4px 10px 4px 5px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    color: var(--text); cursor: pointer; min-height: 36px;
   }
   .user-pill.show { display: inline-flex; }
-  .user-pill img { width: 25px; height: 25px; border-radius: 50%; object-fit: cover; }
-  .av-fallback {
-    width: 25px; height: 25px; border-radius: 50%;
-    background: linear-gradient(135deg, var(--emerald), var(--cyan));
-    color: #03150f; display: grid; place-items: center; font-weight: 900; font-size: 11px;
+  .user-pill img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; }
+  .av-fb {
+    width: 24px; height: 24px; border-radius: 50%; background: var(--emerald);
+    color: #04130d; display: grid; place-items: center; font-weight: 800; font-size: 11px;
   }
 
-  /* Dedicated Interactive 3D Studio Stage (Real Beveled 3D Envelope + Shield + Iridescent Orb) */
-  .stage-3d-wrap {
-    position: relative; width: 100%; height: 220px; margin-bottom: -24px;
-    border-radius: 26px; overflow: hidden; touch-action: pan-y; cursor: grab;
+  /* Cinematic Editorial 3D Hardware Stage (Reference A Typography + Reference C Exploded 3D Hardware) */
+  .stage-section {
+    position: relative; border: 1px solid var(--line); border-radius: 20px;
+    background: linear-gradient(180deg, rgba(16, 22, 34, 0.85) 0%, rgba(9, 12, 18, 0.96) 100%);
+    overflow: hidden; margin-bottom: 16px;
   }
-  .stage-3d-wrap:active { cursor: grabbing; }
-  #studio3d { width: 100%; height: 100%; display: block; }
-  .stage-hint {
-    position: absolute; top: 12px; right: 14px;
-    font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
-    color: rgba(203, 213, 225, 0.72); background: rgba(6, 10, 24, 0.55);
-    border: 1px solid rgba(255, 255, 255, 0.1); padding: 4px 10px; border-radius: 999px;
-    backdrop-filter: blur(8px); pointer-events: none;
+  .stage-header {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 11px 14px; border-bottom: 1px solid var(--line);
+    font-family: var(--font-mono); font-size: 10.5px; color: var(--muted);
+    letter-spacing: 0.08em; text-transform: uppercase;
   }
+  .stage-canvas-wrap {
+    position: relative; width: 100%; height: 270px; touch-action: pan-y; cursor: grab;
+    display: flex; align-items: center; justify-content: center;
+  }
+  @media (min-width: 640px) { .stage-canvas-wrap { height: 320px; } }
+  .stage-canvas-wrap:active { cursor: grabbing; }
 
-  /* Login & Pending Cards */
-  .center-card {
-    max-width: 440px; margin: 18px auto 0; text-align: center;
-    background: var(--glass); backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px);
-    border: 1px solid var(--border-hi); border-radius: 26px; padding: 30px 24px;
-    box-shadow: 0 30px 70px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.14);
-    animation: cardIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  /* Oversized Editorial Typography Layered Behind the Real 3D Hardware */
+  .bg-display-type {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; pointer-events: none; user-select: none;
+    overflow: hidden; z-index: 0;
   }
-  @keyframes cardIn { from { opacity: 0; transform: translate3d(0, 14px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
-  .center-card h1 { font-size: 23px; font-weight: 900; margin-bottom: 8px; letter-spacing: -0.025em; }
-  .center-card p { font-size: 13.5px; color: var(--muted); margin-bottom: 22px; }
+  .bg-display-type span {
+    font-family: var(--font-display); font-weight: 800;
+    font-size: clamp(54px, 16vw, 132px); line-height: 0.88;
+    letter-spacing: -0.04em; color: rgba(255, 255, 255, 0.045);
+    white-space: nowrap;
+  }
+  #hardware3d { position: relative; z-index: 1; width: 100%; height: 100%; display: block; }
+
+  .fallback-3d {
+    display: none; position: relative; z-index: 1; text-align: center; padding: 24px;
+  }
+  .fallback-3d.show { display: block; }
+
+  /* HALDEN-Style Camera & Exploded Layer Controls (Touch-Friendly 44px Hit Targets) */
+  .stage-controls {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line);
+    background: rgba(7, 9, 13, 0.78);
+  }
+  .cam-modes { display: flex; gap: 6px; flex-wrap: wrap; }
+  .cam-btn {
+    background: transparent; color: var(--muted); border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 11px; min-height: 36px;
+    font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+    letter-spacing: 0.04em; cursor: pointer; transition: all 0.18s;
+  }
+  .cam-btn.active {
+    background: #f3f5f8; color: #07090d; border-color: #f3f5f8;
+  }
+  .cam-hint {
+    font-family: var(--font-mono); font-size: 10.5px; color: var(--muted);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .btn-reset {
+    background: transparent; border: 1px solid var(--line); color: var(--muted);
+    border-radius: 7px; padding: 5px 9px; font-family: var(--font-mono); font-size: 10.5px;
+    cursor: pointer; min-height: 32px;
+  }
+  .btn-reset:hover { color: var(--text); border-color: var(--line-strong); }
+
+  /* Login & Pending Editorial Panels */
+  .hidden { display: none !important; }
+  .auth-panel {
+    border: 1px solid var(--line-strong); border-radius: 20px; background: var(--surface);
+    padding: 28px 20px; text-align: center; max-width: 460px; margin: 0 auto;
+  }
+  .auth-panel h1 { font-family: var(--font-display); font-size: 22px; font-weight: 800; margin-bottom: 8px; }
+  .auth-panel p { font-size: 13.5px; color: var(--muted); margin-bottom: 20px; }
   .g-btn-wrap { display: flex; justify-content: center; min-height: 44px; }
   .badge-lock {
-    display: inline-flex; align-items: center; gap: 6px;
-    background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.45);
-    color: #fde68a; padding: 6px 13px; border-radius: 999px; font-size: 12px; font-weight: 700; margin-bottom: 14px;
+    display: inline-flex; align-items: center; gap: 6px; margin-bottom: 12px;
+    background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.45);
+    color: #fde68a; padding: 5px 12px; border-radius: 999px; font-family: var(--font-mono); font-size: 11px; font-weight: 700;
   }
 
-  .hidden { display: none !important; }
-
-  /* Frosted 3D Glass Hero Card */
-  .hero-card {
-    position: relative; z-index: 2;
-    background: rgba(11, 18, 36, 0.78); backdrop-filter: blur(28px); -webkit-backdrop-filter: blur(28px);
-    border: 1px solid var(--border-hi); border-radius: 26px; padding: 20px 18px;
-    margin-bottom: 16px;
-    box-shadow:
-      0 28px 65px rgba(0, 0, 0, 0.62),
-      0 0 0 1px rgba(16, 185, 129, 0.12),
-      inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  /* Active Email Command Bar */
+  .command-card {
+    border: 1px solid var(--line-strong); border-radius: 20px; background: var(--surface);
+    padding: 18px 16px; margin-bottom: 16px;
   }
-  .hero-top {
+  .cmd-top {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    font-size: 11px; font-weight: 800; color: var(--muted); text-transform: uppercase;
-    letter-spacing: 0.09em; margin-bottom: 11px;
+    margin-bottom: 10px; font-family: var(--font-mono); font-size: 10.5px;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em;
   }
-  .quota-pill {
-    text-transform: none; letter-spacing: 0;
-    background: linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(6, 182, 212, 0.16));
-    border: 1px solid rgba(52, 211, 153, 0.4); color: #6ee7b7;
-    padding: 3px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 800;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,0.2);
+  .quota-tag {
+    color: var(--emerald-bright); background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.35); padding: 3px 10px; border-radius: 999px;
+    font-weight: 700; text-transform: none; letter-spacing: 0;
   }
-
-  .email-stage {
+  .addr-bar {
     display: flex; align-items: center; gap: 10px;
-    background: rgba(4, 8, 20, 0.85); border: 1px solid rgba(52, 211, 153, 0.32);
-    border-radius: 17px; padding: 13px 14px;
-    box-shadow: inset 0 3px 14px rgba(0, 0, 0, 0.65), 0 1px 0 rgba(255, 255, 255, 0.06);
-    transition: border-color 0.2s, box-shadow 0.2s;
+    background: #07090d; border: 1px solid var(--line-strong); border-radius: 14px;
+    padding: 12px 12px 12px 14px; transition: border-color 0.2s;
   }
-  .email-stage.flash {
-    border-color: var(--emerald);
-    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25), inset 0 3px 14px rgba(0,0,0,0.6);
+  .addr-bar.flash { border-color: var(--emerald-bright); }
+  .addr-text {
+    flex: 1; font-family: var(--font-mono); font-size: clamp(14px, 3.8vw, 18px);
+    font-weight: 700; color: #ffffff; word-break: break-all;
+    transition: opacity 0.16s, transform 0.16s;
   }
-  .email-text {
-    flex: 1; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: clamp(14.5px, 3.9vw, 19.5px); font-weight: 800; color: #f0fdfa;
-    word-break: break-all; transition: opacity 0.15s, transform 0.15s;
-  }
-  .email-text.swap { opacity: 0; transform: translate3d(0, -6px, 0); }
+  .addr-text.swap { opacity: 0; transform: translateY(-4px); }
 
-  /* Tactile 3D Glossy Buttons (Dribbble Keycap / Glass Feel) */
-  .btn-copy {
-    flex-shrink: 0;
-    background: linear-gradient(180deg, #34d399 0%, #10b981 55%, #059669 100%);
-    color: #021a12; border: none; border-radius: 13px; padding: 11px 17px;
-    font-size: 13.5px; font-weight: 900; cursor: pointer;
-    box-shadow:
-      0 8px 22px rgba(16, 185, 129, 0.4),
-      inset 0 2px 2px rgba(255, 255, 255, 0.55),
-      inset 0 -3px 4px rgba(0, 0, 0, 0.25);
-    transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.15s;
+  .btn-primary {
+    flex-shrink: 0; background: var(--emerald); color: #04130d;
+    border: none; border-radius: 10px; padding: 10px 16px; min-height: 44px;
+    font-family: var(--font-sans); font-size: 13.5px; font-weight: 700; cursor: pointer;
+    transition: transform 0.12s, background 0.15s;
   }
-  .btn-copy:active { transform: translateY(2px) scale(0.96); box-shadow: 0 3px 10px rgba(16, 185, 129, 0.3); }
+  .btn-primary:hover { background: var(--emerald-bright); }
+  .btn-primary:active { transform: scale(0.96); }
 
-  .actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 12px; }
-  .btn-3d {
-    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-    background: linear-gradient(180deg, rgba(38, 52, 84, 0.85) 0%, rgba(20, 30, 54, 0.92) 100%);
-    color: var(--text); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 14px;
-    padding: 11px 12px; font-size: 13px; font-weight: 800; cursor: pointer;
-    box-shadow:
-      0 8px 20px rgba(0, 0, 0, 0.38),
-      inset 0 1.5px 1px rgba(255, 255, 255, 0.18),
-      inset 0 -3px 5px rgba(0, 0, 0, 0.35);
-    transition: transform 0.12s, border-color 0.18s;
+  .cmd-actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 10px; }
+  .btn-outline {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    background: var(--surface-2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 11px; padding: 10px 12px; min-height: 44px;
+    font-size: 13px; font-weight: 700; cursor: pointer; transition: border-color 0.15s, transform 0.12s;
   }
-  .btn-3d:hover { border-color: rgba(52, 211, 153, 0.45); }
-  .btn-3d:active { transform: translateY(2px) scale(0.97); }
-  .ico-3d {
-    width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center;
-    font-size: 12px; font-weight: 900;
-    background: linear-gradient(145deg, rgba(16, 185, 129, 0.35), rgba(6, 182, 212, 0.3));
-    box-shadow: inset 0 1px 1px rgba(255,255,255,0.35), 0 3px 8px rgba(0,0,0,0.35);
-    color: #6ee7b7;
-  }
-  .ico-3d.violet {
-    background: linear-gradient(145deg, rgba(139, 92, 246, 0.42), rgba(56, 189, 248, 0.3));
-    color: #ddd6fe;
-  }
-  .spin { animation: spinOnce 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
+  .btn-outline:hover { border-color: var(--line-strong); }
+  .btn-outline:active { transform: scale(0.97); }
+  .spin { animation: spinOnce 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
   @keyframes spinOnce { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
-  .custom-bar { display: none; margin-top: 12px; gap: 8px; align-items: center; }
-  .custom-bar.open { display: flex; animation: cardIn 0.18s ease; }
+  .custom-bar { display: none; margin-top: 10px; gap: 8px; align-items: center; }
+  .custom-bar.open { display: flex; }
   .custom-in {
-    flex: 1; display: flex; align-items: center;
-    background: rgba(4, 8, 20, 0.9); border: 1px solid var(--border-hi);
-    border-radius: 13px; padding: 0 12px;
+    flex: 1; display: flex; align-items: center; background: #07090d;
+    border: 1px solid var(--line-strong); border-radius: 11px; padding: 0 12px; min-height: 44px;
   }
   .custom-in input {
     width: 100%; background: transparent; border: none; outline: none;
-    color: var(--text); font-size: 14px; padding: 10px 4px; font-family: monospace;
+    color: var(--text); font-family: var(--font-mono); font-size: 13.5px;
   }
-  .custom-dom { color: var(--emerald); font-family: monospace; font-size: 13.5px; font-weight: 800; }
+  .custom-dom { color: var(--emerald-bright); font-family: var(--font-mono); font-size: 13px; font-weight: 700; }
 
-  .chips { display: flex; gap: 7px; margin-top: 12px; overflow-x: auto; scrollbar-width: none; }
+  .chips { display: flex; gap: 7px; margin-top: 12px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
   .chips::-webkit-scrollbar { display: none; }
   .chip {
-    flex-shrink: 0; font-size: 12px; font-family: monospace; padding: 5px 12px;
-    border-radius: 999px; background: rgba(15, 23, 42, 0.85); color: var(--muted);
-    border: 1px solid var(--border); cursor: pointer; transition: all 0.16s;
+    flex-shrink: 0; font-family: var(--font-mono); font-size: 11.5px;
+    padding: 6px 12px; border-radius: 999px; background: #07090d; color: var(--muted);
+    border: 1px solid var(--line); cursor: pointer; min-height: 32px;
   }
-  .chip.active {
-    background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(6, 182, 212, 0.18));
-    color: #6ee7b7; border-color: rgba(52, 211, 153, 0.55); font-weight: 800;
-  }
+  .chip.active { background: rgba(16, 185, 129, 0.14); color: var(--emerald-bright); border-color: rgba(16, 185, 129, 0.45); font-weight: 700; }
 
-  /* Inbox Glass Panel */
-  .inbox-card {
-    background: var(--glass); backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px);
-    border: 1px solid var(--border-hi); border-radius: 26px; overflow: hidden;
-    box-shadow: 0 26px 60px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  }
+  /* Inbox Panel (Zero-Blink Smart DOM Diffing) */
+  .inbox-card { border: 1px solid var(--line-strong); border-radius: 20px; background: var(--surface); overflow: hidden; }
   .inbox-head {
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-    gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border);
-    background: rgba(9, 15, 30, 0.72);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 12px 14px; border-bottom: 1px solid var(--line); background: rgba(7, 9, 13, 0.6);
   }
-  .tabs { display: inline-flex; background: rgba(4, 8, 20, 0.82); border-radius: 12px; padding: 3px; border: 1px solid var(--border); }
+  .tabs { display: inline-flex; background: #07090d; border-radius: 10px; padding: 3px; border: 1px solid var(--line); }
   .tab {
-    border: none; background: transparent; color: var(--muted); padding: 6px 13px;
-    border-radius: 9px; font-size: 12px; font-weight: 800; cursor: pointer; transition: all 0.15s;
+    border: none; background: transparent; color: var(--muted); padding: 6px 12px; min-height: 34px;
+    border-radius: 7px; font-size: 12px; font-weight: 700; cursor: pointer;
   }
-  .tab.active { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; box-shadow: inset 0 1px 0 rgba(255,255,255,0.15); }
+  .tab.active { background: var(--surface-2); color: var(--text); }
   .ref-ctrl { display: flex; align-items: center; gap: 8px; }
-  .sync-badge {
-    display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800;
-    color: #6ee7b7; background: rgba(16, 185, 129, 0.13); border: 1px solid rgba(16, 185, 129, 0.3);
-    padding: 4px 10px; border-radius: 999px;
+  .sync-pill {
+    display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 10.5px;
+    color: var(--emerald-bright); padding: 4px 9px; border-radius: 999px;
+    border: 1px solid rgba(16, 185, 129, 0.3); background: rgba(16, 185, 129, 0.08);
   }
   .btn-sm {
-    background: rgba(30, 41, 59, 0.85); border: 1px solid var(--border-hi); color: var(--text);
-    border-radius: 10px; padding: 6px 12px; font-size: 12px; font-weight: 800; cursor: pointer;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,0.14);
+    background: var(--surface-2); border: 1px solid var(--line-strong); color: var(--text);
+    border-radius: 8px; padding: 6px 11px; min-height: 34px; font-size: 12px; font-weight: 700; cursor: pointer;
   }
-  .btn-sm:active { transform: scale(0.95); }
 
-  /* Empty State */
-  .empty { padding: 40px 20px; text-align: center; }
-  .empty-pill {
-    display: inline-flex; align-items: center; gap: 8px; padding: 7px 15px; border-radius: 999px;
-    background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.35);
-    color: #6ee7b7; font-size: 12px; font-weight: 800; margin-bottom: 12px;
-  }
-  .empty h3 { font-size: 16px; font-weight: 800; margin-bottom: 5px; }
-  .empty p { font-size: 12.5px; color: var(--muted); max-width: 360px; margin: 0 auto; }
+  .empty { padding: 38px 18px; text-align: center; }
+  .empty h3 { font-family: var(--font-display); font-size: 16px; font-weight: 700; margin-bottom: 5px; }
+  .empty p { font-size: 13px; color: var(--muted); max-width: 360px; margin: 0 auto; }
 
-  /* Mail Rows (ZERO BLINK) */
   .mail-row {
-    display: flex; align-items: flex-start; gap: 13px; padding: 15px 17px;
-    border-bottom: 1px solid var(--border); cursor: pointer; transition: background 0.15s;
+    display: flex; align-items: flex-start; gap: 12px; padding: 15px 16px;
+    border-bottom: 1px solid var(--line); cursor: pointer; transition: background 0.14s;
   }
   .mail-row:last-child { border-bottom: none; }
-  .mail-row:hover { background: rgba(30, 41, 59, 0.45); }
-  .mail-row.mail-new { animation: slideNew 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+  .mail-row:hover { background: rgba(255, 255, 255, 0.03); }
+  .mail-row.mail-new { animation: slideNew 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
   @keyframes slideNew {
-    0% { opacity: 0; transform: translate3d(0, -14px, 0) scale(0.98); background: rgba(16, 185, 129, 0.18); }
-    100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); background: transparent; }
+    0% { opacity: 0; transform: translate3d(0, -12px, 0); background: rgba(16, 185, 129, 0.14); }
+    100% { opacity: 1; transform: translate3d(0, 0, 0); background: transparent; }
   }
   .av {
-    flex-shrink: 0; width: 44px; height: 44px; border-radius: 14px;
-    background: linear-gradient(145deg, rgba(16, 185, 129, 0.32), rgba(6, 182, 212, 0.25));
-    border: 1px solid rgba(52, 211, 153, 0.42); display: grid; place-items: center;
-    font-weight: 900; font-size: 16px; color: #a7f3d0;
-    box-shadow: 0 8px 18px rgba(0,0,0,0.35), inset 0 1.5px 1px rgba(255,255,255,0.3);
+    flex-shrink: 0; width: 40px; height: 40px; border-radius: 10px;
+    background: var(--surface-2); border: 1px solid var(--line-strong);
+    display: grid; place-items: center; font-family: var(--font-display);
+    font-weight: 800; font-size: 15px; color: var(--emerald-bright);
   }
   .m-main { flex: 1; min-width: 0; }
   .m-top { display: flex; justify-content: space-between; gap: 8px; }
-  .m-from { font-size: 14px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .m-time { font-size: 11px; color: var(--muted); white-space: nowrap; }
-  .m-subj { font-size: 13.5px; font-weight: 700; color: #e2e8f0; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .m-snip { font-size: 12px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .m-from { font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .m-time { font-family: var(--font-mono); font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .m-subj { font-size: 13.5px; font-weight: 600; color: #e2e8f0; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .m-snip { font-size: 12.5px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .m-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .otp-btn {
-    background: linear-gradient(145deg, rgba(16, 185, 129, 0.26), rgba(6, 182, 212, 0.2));
-    border: 1px solid rgba(52, 211, 153, 0.58); color: #a7f3d0;
-    font-family: monospace; font-size: 12.5px; font-weight: 900;
-    padding: 4px 12px; border-radius: 10px; cursor: pointer;
-    box-shadow: 0 5px 14px rgba(16, 185, 129, 0.2), inset 0 1px 0 rgba(255,255,255,0.28);
+    background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(16, 185, 129, 0.5);
+    color: var(--emerald-bright); font-family: var(--font-mono); font-size: 12.5px; font-weight: 700;
+    padding: 5px 12px; border-radius: 8px; cursor: pointer; min-height: 32px;
   }
-  .otp-btn:active { transform: scale(0.95); }
-  .to-tag { font-size: 11px; font-family: monospace; color: var(--muted); background: rgba(4, 8, 20, 0.78); padding: 3px 8px; border-radius: 7px; border: 1px solid var(--border); }
+  .to-tag { font-family: var(--font-mono); font-size: 11px; color: var(--muted); background: #07090d; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line); }
 
   /* Modals */
   .backdrop {
-    position: fixed; inset: 0; z-index: 50; background: rgba(3, 6, 16, 0.82);
-    backdrop-filter: blur(12px); display: none; align-items: center; justify-content: center; padding: 12px;
+    position: fixed; inset: 0; z-index: 50; background: rgba(4, 6, 10, 0.84);
+    backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; padding: 12px;
   }
   .backdrop.open { display: flex; }
   .modal {
-    width: 100%; max-width: 720px; max-height: 90vh; background: var(--solid);
-    border: 1px solid var(--border-hi); border-radius: 26px; overflow: hidden;
-    display: flex; flex-direction: column;
-    box-shadow: 0 32px 80px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255,255,255,0.14);
-    animation: cardIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    width: 100%; max-width: 720px; max-height: 90vh; background: var(--surface);
+    border: 1px solid var(--line-strong); border-radius: 20px; overflow: hidden;
+    display: flex; flex-direction: column; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.85);
   }
   .m-head {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    padding: 15px 18px; border-bottom: 1px solid var(--border); background: rgba(15, 23, 42, 0.92);
+    padding: 14px 16px; border-bottom: 1px solid var(--line); background: #07090d;
   }
-  .m-head h2 { font-size: 15.5px; font-weight: 800; }
-  .m-body { padding: 16px 18px; overflow-y: auto; flex: 1; }
-  .btn-x { background: rgba(30, 41, 59, 0.9); color: var(--text); border: 1px solid var(--border-hi); width: 32px; height: 32px; border-radius: 10px; cursor: pointer; }
+  .m-head h2 { font-family: var(--font-display); font-size: 15px; font-weight: 800; }
+  .m-body { padding: 16px; overflow-y: auto; flex: 1; }
+  .btn-x { background: var(--surface-2); color: var(--text); border: 1px solid var(--line-strong); width: 36px; height: 36px; border-radius: 9px; cursor: pointer; }
 
-  .add-user-row { display: grid; grid-template-columns: 1fr 110px auto; gap: 8px; margin-bottom: 16px; }
+  .add-user-row { display: grid; grid-template-columns: 1fr 110px auto; gap: 8px; margin-bottom: 14px; }
   @media (max-width: 540px) { .add-user-row { grid-template-columns: 1fr 1fr; } .add-user-row button { grid-column: span 2; } }
   .in-dark {
-    background: #040712; color: var(--text); border: 1px solid var(--border-hi);
-    border-radius: 12px; padding: 10px 12px; font-size: 13.5px; outline: none; width: 100%;
+    background: #07090d; color: var(--text); border: 1px solid var(--line-strong);
+    border-radius: 10px; padding: 10px 12px; font-size: 13.5px; outline: none; width: 100%; min-height: 44px;
   }
   .in-dark:focus { border-color: var(--emerald); }
-  .admin-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; font-size: 12px; }
-  .stat-pill { background: rgba(4, 8, 20, 0.85); border: 1px solid var(--border); padding: 6px 11px; border-radius: 10px; color: var(--muted); }
+  .admin-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; font-family: var(--font-mono); font-size: 11.5px; }
+  .stat-pill { background: #07090d; border: 1px solid var(--line); padding: 6px 10px; border-radius: 8px; color: var(--muted); }
   .stat-pill strong { color: var(--text); }
   .u-card {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
-    background: rgba(4, 8, 20, 0.72); border: 1px solid var(--border);
-    border-radius: 15px; padding: 12px 14px; margin-bottom: 10px;
+    background: #07090d; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px;
   }
   .u-info { min-width: 180px; flex: 1; }
-  .u-email { font-size: 13.5px; font-weight: 800; word-break: break-all; }
-  .u-meta { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .u-email { font-size: 13.5px; font-weight: 700; word-break: break-all; }
+  .u-meta { font-family: var(--font-mono); font-size: 11px; color: var(--muted); margin-top: 3px; }
   .u-ctrl { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
   .limit-in {
-    width: 72px; background: #0f172a; color: var(--text); border: 1px solid var(--border-hi);
-    border-radius: 9px; padding: 6px 8px; font-size: 12.5px; font-weight: 700; text-align: center;
+    width: 72px; background: var(--surface); color: var(--text); border: 1px solid var(--line-strong);
+    border-radius: 8px; padding: 6px 8px; font-family: var(--font-mono); font-size: 12.5px; font-weight: 700; text-align: center; min-height: 36px;
   }
-  .btn-toggle { border: none; border-radius: 9px; padding: 7px 11px; font-size: 12px; font-weight: 800; cursor: pointer; }
-  .btn-toggle.on { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.5); }
-  .btn-toggle.off { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.45); }
-  .btn-save-u { background: rgba(6, 182, 212, 0.2); color: #67e8f9; border: 1px solid rgba(6, 182, 212, 0.5); border-radius: 9px; padding: 7px 11px; font-size: 12px; font-weight: 800; cursor: pointer; }
+  .btn-toggle { border: none; border-radius: 8px; padding: 7px 11px; min-height: 36px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .btn-toggle.on { background: rgba(16, 185, 129, 0.16); color: var(--emerald-bright); border: 1px solid rgba(16, 185, 129, 0.45); }
+  .btn-toggle.off { background: rgba(239, 68, 68, 0.14); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }
+  .btn-save-u { background: rgba(255, 255, 255, 0.08); color: var(--text); border: 1px solid var(--line-strong); border-radius: 8px; padding: 7px 11px; min-height: 36px; font-size: 12px; font-weight: 700; cursor: pointer; }
 
-  .reader-frame { width: 100%; height: 420px; border: 1px solid var(--border); border-radius: 14px; background: #fff; }
+  .reader-frame { width: 100%; height: 420px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
   .reader-plain {
-    white-space: pre-wrap; word-break: break-word; font-family: monospace; font-size: 12.5px;
-    background: #040712; border: 1px solid var(--border); border-radius: 14px; padding: 14px; max-height: 420px; overflow-y: auto;
+    white-space: pre-wrap; word-break: break-word; font-family: var(--font-mono); font-size: 12.5px;
+    background: #07090d; border: 1px solid var(--line); border-radius: 12px; padding: 14px; max-height: 420px; overflow-y: auto;
   }
   .toast {
-    position: fixed; bottom: 20px; left: 50%; transform: translate3d(-50%, 16px, 0);
-    background: linear-gradient(135deg, #34d399, #06b6d4); color: #021a12; font-weight: 900; font-size: 13px;
-    padding: 10px 18px; border-radius: 999px; z-index: 99; opacity: 0; pointer-events: none;
-    transition: opacity 0.2s, transform 0.2s; box-shadow: 0 12px 30px rgba(16, 185, 129, 0.45);
+    position: fixed; bottom: max(20px, env(safe-area-inset-bottom)); left: 50%;
+    transform: translate3d(-50%, 16px, 0); background: #f3f5f8; color: #07090d;
+    font-weight: 700; font-size: 13px; padding: 10px 18px; border-radius: 999px;
+    z-index: 99; opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s;
   }
   .toast.show { opacity: 1; transform: translate3d(-50%, 0, 0); }
-  .toast.err { background: var(--danger); color: #fff; box-shadow: 0 12px 30px rgba(239, 68, 68, 0.45); }
+  .toast.err { background: var(--danger); color: #fff; }
 </style>
 </head>
 <body>
-<div class="studio-bloom"></div>
+<div class="studio-bg"></div>
 <div class="wrap">
   <header class="topbar">
     <div class="brand">
-      <div class="logo-badge">SR</div>
+      <div class="brand-mark">SR</div>
       <div>
-        <div class="b-title">SR King Temp Mail</div>
-        <div class="b-sub"><span class="live-dot"></span> Studio 3D Inbox • __DOMAIN__</div>
+        <div class="b-title">SR KING MAIL</div>
+        <div class="b-sub"><span class="live-dot"></span> __DOMAIN__ • 2S LIVE SYNC</div>
       </div>
     </div>
     <div class="nav-right">
-      <button class="btn-admin" id="adminNavBtn" onclick="openAdmin()">★ Admin Panel</button>
-      <button class="user-pill" id="userPill" onclick="logoutConfirm()" title="Tap to sign out">
+      <button class="btn-admin" id="adminNavBtn" onclick="openAdmin()">ADMIN</button>
+      <button class="user-pill" id="userPill" onclick="logoutConfirm()" title="Sign out">
         <span id="userAvWrap"></span>
         <span id="userNameLbl"></span>
       </button>
     </div>
   </header>
 
-  <!-- Interactive Studio 3D Showcase: Sculpted Beveled 3D Envelope + 3D Shield + Iridescent Glass Orb -->
-  <div class="stage-3d-wrap" id="stageWrap">
-    <canvas id="studio3d"></canvas>
-    <div class="stage-hint">Drag 3D</div>
-  </div>
+  <!-- REAL 3D HARDWARE VAULT STAGE (Exploded 4-Layer Titanium/Glass/PCB Mail Core) -->
+  <section class="stage-section" aria-label="Interactive 3D Mail Vault">
+    <div class="stage-header">
+      <span id="stageReadout">01 / 03 — SEALED VAULT</span>
+      <span id="tierBadge">3D ENGINE</span>
+    </div>
+    <div class="stage-canvas-wrap" id="stageWrap">
+      <div class="bg-display-type" aria-hidden="true"><span>TEMP MAIL</span></div>
+      <canvas id="hardware3d"></canvas>
+      <div class="fallback-3d" id="fallback3d">
+        <div style="font-family:var(--font-display);font-size:20px;font-weight:800;margin-bottom:6px;">SRK-01 ENCRYPTED VAULT</div>
+        <div style="font-family:var(--font-mono);font-size:12px;color:var(--muted);">Private @__DOMAIN__ Catch-All • 2s Live Sync</div>
+      </div>
+    </div>
+    <div class="stage-controls">
+      <div class="cam-modes" role="tablist" aria-label="3D Vault View Modes">
+        <button class="cam-btn active" id="modeSealed" onclick="setVaultMode('sealed')">01 SEALED</button>
+        <button class="cam-btn" id="modeExploded" onclick="setVaultMode('exploded')">02 EXPLODED</button>
+        <button class="cam-btn" id="modeCore" onclick="setVaultMode('core')">03 OTP CORE</button>
+      </div>
+      <div class="cam-hint">
+        <span>Drag to rotate</span>
+        <button class="btn-reset" onclick="resetVaultView()">Reset</button>
+      </div>
+    </div>
+  </section>
 
-  <section id="loginView" class="center-card hidden">
-    <h1>Private Temp Mail</h1>
-    <p>Instant <strong>@__DOMAIN__</strong> disposable emails aur auto-OTP inbox. Continue with Google karke apna private inbox kholo.</p>
+  <!-- Login Panel -->
+  <section id="loginView" class="auth-panel hidden">
+    <h1>Private Access Only</h1>
+    <p>Instant <strong>@__DOMAIN__</strong> disposable addresses and real-time OTP capture. Continue with Google to open your isolated inbox.</p>
     <div id="googleBtn" class="g-btn-wrap"></div>
     <p id="loginErr" style="color:#fca5a5;margin-top:14px;margin-bottom:0;font-size:12.5px;"></p>
   </section>
 
-  <section id="pendingView" class="center-card hidden">
-    <div class="badge-lock">Access Approval Required</div>
+  <!-- Pending Approval Panel -->
+  <section id="pendingView" class="auth-panel hidden">
+    <div class="badge-lock">APPROVAL REQUIRED</div>
     <h1>Permission Pending</h1>
-    <p>Aapka Gmail (<strong id="pendingEmail"></strong>) abhi enabled nahi hai. Admin se permission milte hi aap temp emails aur OTPs use kar paoge.</p>
-    <button class="btn-copy" onclick="checkMe()">Refresh Access Status</button>
-    <div style="margin-top:14px;"><button class="btn-sm" onclick="logout()">Sign Out</button></div>
+    <p>Your Google account (<strong id="pendingEmail"></strong>) is not enabled yet. Ask the admin to activate your daily quota.</p>
+    <button class="btn-primary" onclick="checkMe()">Refresh Access Status</button>
+    <div style="margin-top:12px;"><button class="btn-sm" onclick="logout()">Sign Out</button></div>
   </section>
 
+  <!-- Active Temp Mail Workspace -->
   <main id="appView" class="hidden">
-    <section class="hero-card">
-      <div class="hero-top">
-        <span>Your Active Temp Email</span>
-        <span class="quota-pill" id="quotaBadge">Unlimited</span>
+    <section class="command-card">
+      <div class="cmd-top">
+        <span>Active Disposable Address</span>
+        <span class="quota-tag" id="quotaBadge">Unlimited</span>
       </div>
-      <div class="email-stage" id="emailStage">
-        <div class="email-text" id="activeEmail">Tap New Random →</div>
-        <button class="btn-copy" onclick="copyActive()"><span id="copyLbl">Copy</span></button>
+      <div class="addr-bar" id="emailStage">
+        <div class="addr-text" id="activeEmail">Generating...</div>
+        <button class="btn-primary" onclick="copyActive()"><span id="copyLbl">Copy</span></button>
       </div>
-      <div class="actions">
-        <button class="btn-3d" onclick="createAlias(false, this)"><span class="ico-3d ico">↻</span> New Random</button>
-        <button class="btn-3d" onclick="toggleCustom()"><span class="ico-3d violet">✎</span> Custom Name</button>
+      <div class="cmd-actions">
+        <button class="btn-outline" onclick="createAlias(false, this)"><span class="ico">↻</span> New Random</button>
+        <button class="btn-outline" onclick="toggleCustom()"><span>✎</span> Custom Alias</button>
       </div>
       <div class="custom-bar" id="customBar">
         <div class="custom-in">
-          <input id="customPrefix" type="text" placeholder="e.g. promo99" onkeydown="if(event.key==='Enter') createAlias(true)" />
+          <input id="customPrefix" type="text" placeholder="e.g. signup99" onkeydown="if(event.key==='Enter') createAlias(true)" />
           <span class="custom-dom">@__DOMAIN__</span>
         </div>
-        <button class="btn-copy" onclick="createAlias(true)">Create</button>
+        <button class="btn-primary" onclick="createAlias(true)">Create</button>
       </div>
       <div class="chips" id="aliasChips"></div>
     </section>
@@ -1106,10 +1113,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <div class="inbox-head">
         <div class="tabs">
           <button class="tab active" id="tabSingle" onclick="setMode('single')">Current Inbox</button>
-          <button class="tab" id="tabAll" onclick="setMode('all')">My All Mails</button>
+          <button class="tab" id="tabAll" onclick="setMode('all')">All My Mails</button>
         </div>
         <div class="ref-ctrl">
-          <span class="sync-badge"><span class="live-dot"></span> Live Sync</span>
+          <span class="sync-pill"><span class="live-dot"></span> LIVE</span>
           <button class="btn-sm" onclick="fetchInbox(true)" id="refBtn">Refresh</button>
         </div>
       </div>
@@ -1123,7 +1130,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
   <div class="modal">
     <div class="m-head">
       <h2 id="rSubj" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Email</h2>
-      <button class="btn-x" onclick="closeModal('readerModal')">✕</button>
+      <button class="btn-x" onclick="closeModal('readerModal')" aria-label="Close">✕</button>
     </div>
     <div class="m-body">
       <div id="rMeta" style="font-size:12.5px;color:var(--muted);margin-bottom:12px;line-height:1.6;"></div>
@@ -1142,17 +1149,17 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <div class="backdrop" id="adminModal" onclick="if(event.target===this) closeModal('adminModal')">
   <div class="modal">
     <div class="m-head">
-      <h2>★ Admin Panel — User Permissions & Limits</h2>
-      <button class="btn-x" onclick="closeModal('adminModal')">✕</button>
+      <h2>ADMIN — USER PERMISSIONS & DAILY QUOTAS</h2>
+      <button class="btn-x" onclick="closeModal('adminModal')" aria-label="Close">✕</button>
     </div>
     <div class="m-body">
       <div class="admin-stats" id="adminStats"></div>
       <div class="add-user-row">
-        <input id="newEmail" class="in-dark" type="email" placeholder="Friend ka Gmail (e.g. dost@gmail.com)" />
+        <input id="newEmail" class="in-dark" type="email" placeholder="Friend Gmail (e.g. dost@gmail.com)" />
         <input id="newLimit" class="in-dark" type="number" min="0" value="5" placeholder="Limit/day" title="0 = Unlimited" />
-        <button class="btn-copy" onclick="adminAddUser()">+ Enable User</button>
+        <button class="btn-primary" onclick="adminAddUser()">+ Enable</button>
       </div>
-      <div style="font-size:11.5px;color:var(--muted);margin-bottom:14px;">Tip: Daily Limit me <strong>0</strong> = <strong>Unlimited</strong>. Baad me kabhi bhi limit edit ya access OFF kar sakte ho.</div>
+      <div style="font-size:11.5px;color:var(--muted);margin-bottom:14px;">Set <strong>0</strong> for Unlimited per day. Edit limits or disable access anytime.</div>
       <div id="adminUsersList"></div>
     </div>
   </div>
@@ -1161,213 +1168,280 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <div class="toast" id="toast">Done</div>
 
 <script>
-/* ====== DRIBBBLE-GRADE STUDIO 3D ENGINE (Procedural HDRI Softboxes + Sculpted 3D Mail Envelope + 3D Shield + Iridescent Orb) ====== */
-let pulse3DMail = () => {};
-(function initStudio3D() {
+/* =====================================================================
+   SRK-01 REAL 3D EXPLODED HARDWARE MAIL VAULT (Three.js + GSAP)
+   - 4 physical beveled 3D layers: Titanium Lid, Optical Glass, Gold-Pin PCB Core, Chassis Base
+   - Studio PMREM Softbox HDRI Reflections
+   - Interactive Touch Drag 360 + GSAP Camera Modes (SEALED / EXPLODED / OTP CORE)
+   - Adaptive Android Quality Tier + IntersectionObserver Pause + Reduced-Motion Fallback
+===================================================================== */
+let setVaultMode = () => {};
+let resetVaultView = () => {};
+let pulseVaultSignal = () => {};
+
+(function initVault3D() {
+  const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const wrap = document.getElementById("stageWrap");
+  const canvas = document.getElementById("hardware3d");
+  const fallback = document.getElementById("fallback3d");
+  const tierBadge = document.getElementById("tierBadge");
+
+  function showFallback(reason) {
+    canvas.style.display = "none";
+    fallback.classList.add("show");
+    tierBadge.textContent = reason;
+  }
+
+  if (prefersReduced) { showFallback("REDUCED MOTION"); return; }
+
   function boot() {
     if (!window.THREE) return setTimeout(boot, 100);
-    const wrap = document.getElementById("stageWrap");
-    const canvas = document.getElementById("studio3d");
+    const cores = navigator.hardwareConcurrency || 4;
+    const isMobile = window.innerWidth < 640;
+    const quality = (!isMobile && cores >= 6) ? "HIGH" : (cores >= 4 ? "BALANCED" : "LOW");
+    tierBadge.textContent = `WEBGL • ${quality}`;
+
     let renderer;
     try {
-      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
-    } catch (e) { return; }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.3;
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== "LOW", alpha: true, powerPreference: "high-performance" });
+    } catch (e) { showFallback("STATIC FALLBACK"); return; }
 
-    // 1. Build Real Procedural Studio HDRI Environment (Softbox Light Panels for Blender/C4D Gloss Reflections!)
+    canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); showFallback("WEBGL PAUSED"); });
+    const maxPR = quality === "HIGH" ? 2 : (quality === "BALANCED" ? 1.5 : 1.15);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPR));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.25;
+
+    // Procedural Studio Softbox HDRI for Authentic Brushed Titanium & Optical Glass Reflections
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envScene = new THREE.Scene();
-    envScene.background = new THREE.Color(0x060916);
-    const makePanel = (color, w, h, x, y, z, rx, ry) => {
-      const m = new THREE.Mesh(
-        new THREE.PlaneGeometry(w, h),
-        new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })
-      );
-      m.position.set(x, y, z); m.rotation.set(rx, ry, 0);
-      envScene.add(m);
+    envScene.background = new THREE.Color(0x07090d);
+    const addSoftbox = (hex, w, h, x, y, z, rx, ry) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: hex, side: THREE.DoubleSide }));
+      m.position.set(x, y, z); m.rotation.set(rx, ry, 0); envScene.add(m);
     };
-    makePanel(0xffffff, 14, 6, 0, 9, 2, Math.PI / 2, 0);        // Overhead white studio softbox
-    makePanel(0x34d399, 10, 8, 10, 2, 4, 0, -Math.PI / 2.2);   // Right emerald softbox
-    makePanel(0x38bdf8, 10, 8, -10, 1, 4, 0, Math.PI / 2.2);   // Left cyan softbox
-    makePanel(0xa78bfa, 12, 6, 0, -6, 6, -Math.PI / 2.6, 0);   // Bottom violet bounce fill
-    makePanel(0xffffff, 6, 6, 3, 4, -8, 0, 0);                  // Rear rim reflection
-    const envTex = pmrem.fromScene(envScene, 0.035).texture;
+    addSoftbox(0xffffff, 16, 6, 0, 10, 2, Math.PI / 2, 0);
+    addSoftbox(0xdbeafe, 10, 8, -11, 2, 4, 0, Math.PI / 2.2);
+    addSoftbox(0x34d399, 8, 6, 11, 1, 3, 0, -Math.PI / 2.2);
+    addSoftbox(0xfde68a, 8, 4, 0, -7, 5, -Math.PI / 2.5, 0);
+    const envTex = pmrem.fromScene(envScene, 0.04).texture;
 
     const scene = new THREE.Scene();
     scene.environment = envTex;
 
-    const camera = new THREE.PerspectiveCamera(34, wrap.clientWidth / wrap.clientHeight, 0.1, 60);
-    camera.position.set(0, 0.25, 7.6);
+    const camera = new THREE.PerspectiveCamera(32, wrap.clientWidth / wrap.clientHeight, 0.1, 60);
+    const camState = { x: 0, y: 1.55, z: 6.4, lookY: 0 };
+    camera.position.set(camState.x, camState.y, camState.z);
 
-    // Studio key + rim lights
     scene.add(new THREE.AmbientLight(0x94a3b8, 0.35));
-    const keyL = new THREE.DirectionalLight(0xffffff, 2.2);
-    keyL.position.set(4, 6, 6);
-    scene.add(keyL);
-    const emL = new THREE.PointLight(0x10b981, 18, 18);
-    emL.position.set(3.8, -1.5, 3.5);
-    scene.add(emL);
-    const vioL = new THREE.PointLight(0x8b5cf6, 16, 18);
-    vioL.position.set(-4.2, 2.2, 3.2);
-    scene.add(vioL);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.3);
+    keyLight.position.set(4.5, 7, 5.5);
+    scene.add(keyLight);
+    const rimLight = new THREE.DirectionalLight(0x34d399, 1.3);
+    rimLight.position.set(-5, 2, -4);
+    scene.add(rimLight);
+    const coreLight = new THREE.PointLight(0x10b981, 0, 8);
+    coreLight.position.set(0, 0.15, 0.6);
+    scene.add(coreLight);
 
-    const heroGroup = new THREE.Group();
-    scene.add(heroGroup);
+    const vaultRoot = new THREE.Group();
+    scene.add(vaultRoot);
 
-    // Helper: Rounded Rectangle Shape for sleek Blender-beveled 3D solids
-    function roundedRectShape(w, h, r) {
+    function roundedRect(w, h, r) {
       const s = new THREE.Shape();
       const x = -w / 2, y = -h / 2;
-      s.moveTo(x + r, y);
-      s.lineTo(x + w - r, y);
-      s.quadraticCurveTo(x + w, y, x + w, y + r);
-      s.lineTo(x + w, y + h - r);
-      s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-      s.lineTo(x + r, y + h);
-      s.quadraticCurveTo(x, y + h, x, y + h - r);
-      s.lineTo(x, y + r);
-      s.quadraticCurveTo(x, y, x + r, y);
+      s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r);
+      s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r);
+      s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
       return s;
     }
 
-    // ---- OBJECT 1: Sculpted Glossy 3D Mail Envelope (Centerpiece) ----
-    const envGroup = new THREE.Group();
-    heroGroup.add(envGroup);
-
-    // Thick beveled obsidian-glass envelope body
-    const bodyGeo = new THREE.ExtrudeGeometry(roundedRectShape(2.55, 1.72, 0.26), {
-      depth: 0.32, bevelEnabled: true, bevelThickness: 0.11, bevelSize: 0.09, bevelSegments: 8, curveSegments: 24,
+    const bevelSegs = quality === "LOW" ? 3 : 6;
+    const titaniumMat = new THREE.MeshPhysicalMaterial({
+      color: 0x1b2230, metalness: 0.88, roughness: 0.22, clearcoat: 0.7, clearcoatRoughness: 0.14, envMapIntensity: 1.5,
     });
-    bodyGeo.center();
-    const bodyMat = new THREE.MeshPhysicalMaterial({
-      color: 0x0f1a33,
-      metalness: 0.55,
-      roughness: 0.12,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.05,
-      envMapIntensity: 1.5,
-    });
-    envGroup.add(new THREE.Mesh(bodyGeo, bodyMat));
-
-    // Raised Glossy Emerald-Cyan V-Flap on front face
-    const flapShape = new THREE.Shape();
-    flapShape.moveTo(-1.14, 0.72);
-    flapShape.lineTo(1.14, 0.72);
-    flapShape.quadraticCurveTo(1.22, 0.72, 1.16, 0.62);
-    flapShape.lineTo(0.08, -0.14);
-    flapShape.quadraticCurveTo(0, -0.20, -0.08, -0.14);
-    flapShape.lineTo(-1.16, 0.62);
-    flapShape.quadraticCurveTo(-1.22, 0.72, -1.14, 0.72);
-    const flapGeo = new THREE.ExtrudeGeometry(flapShape, {
-      depth: 0.08, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.04, bevelSegments: 6,
-    });
-    const flapMat = new THREE.MeshPhysicalMaterial({
-      color: 0x10b981,
-      emissive: 0x047857,
-      emissiveIntensity: 0.35,
-      metalness: 0.35,
-      roughness: 0.10,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
-      envMapIntensity: 1.8,
-    });
-    const flapMesh = new THREE.Mesh(flapGeo, flapMat);
-    flapMesh.position.set(0, 0.05, 0.22);
-    envGroup.add(flapMesh);
-
-    // Chrome Metallic Rim Accent Bar at bottom of envelope
-    const barGeo = new THREE.ExtrudeGeometry(roundedRectShape(1.5, 0.14, 0.07), {
-      depth: 0.05, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.02, bevelSegments: 4,
-    });
-    barGeo.center();
     const chromeMat = new THREE.MeshPhysicalMaterial({
-      color: 0xe2e8f0, metalness: 0.96, roughness: 0.08, clearcoat: 1.0, envMapIntensity: 1.9,
+      color: 0xe2e8f0, metalness: 0.96, roughness: 0.08, clearcoat: 1.0, envMapIntensity: 1.8,
     });
-    const barMesh = new THREE.Mesh(barGeo, chromeMat);
-    barMesh.position.set(0, -0.48, 0.28);
-    envGroup.add(barMesh);
+    const goldMat = new THREE.MeshPhysicalMaterial({
+      color: 0xd4a853, metalness: 0.94, roughness: 0.16, clearcoat: 0.8, envMapIntensity: 1.7,
+    });
+    const pcbMat = new THREE.MeshPhysicalMaterial({
+      color: 0x09131c, metalness: 0.35, roughness: 0.42, clearcoat: 0.35,
+    });
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x93c5fd, metalness: 0.05, roughness: 0.06, clearcoat: 1.0, transparent: true, opacity: 0.28, envMapIntensity: 2.0,
+    });
+    const diodeMat = new THREE.MeshStandardMaterial({
+      color: 0x10b981, emissive: 0x10b981, emissiveIntensity: 1.6, roughness: 0.2,
+    });
 
-    // Floating Glossy 3D Notification Pill (top-right of envelope)
-    const notifGeo = new THREE.SphereGeometry(0.32, 32, 32);
-    const notifMat = new THREE.MeshPhysicalMaterial({
-      color: 0x34d399, emissive: 0x10b981, emissiveIntensity: 0.65,
-      metalness: 0.25, roughness: 0.08, clearcoat: 1.0, envMapIntensity: 1.6,
+    // ---- LAYER 4 (BOTTOM): Machined Anodized Chassis Base ----
+    const layerBase = new THREE.Group();
+    const baseGeo = new THREE.ExtrudeGeometry(roundedRect(2.75, 1.85, 0.22), {
+      depth: 0.14, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: bevelSegs,
     });
-    const notifMesh = new THREE.Mesh(notifGeo, notifMat);
-    notifMesh.position.set(1.26, 0.86, 0.38);
-    envGroup.add(notifMesh);
+    baseGeo.center(); baseGeo.rotateX(Math.PI / 2);
+    layerBase.add(new THREE.Mesh(baseGeo, titaniumMat));
+    // Machined side trim rails
+    const railGeo = new THREE.BoxGeometry(2.82, 0.05, 0.95);
+    layerBase.add(new THREE.Mesh(railGeo, chromeMat));
+    vaultRoot.add(layerBase);
 
-    // ---- OBJECT 2: Floating 3D Glossy Privacy Shield (Left Side) ----
-    const shieldShape = new THREE.Shape();
-    shieldShape.moveTo(0, 0.68);
-    shieldShape.lineTo(0.54, 0.46);
-    shieldShape.lineTo(0.48, -0.10);
-    shieldShape.quadraticCurveTo(0.42, -0.52, 0, -0.72);
-    shieldShape.quadraticCurveTo(-0.42, -0.52, -0.48, -0.10);
-    shieldShape.lineTo(-0.54, 0.46);
-    shieldShape.closePath();
-    const shieldGeo = new THREE.ExtrudeGeometry(shieldShape, {
-      depth: 0.16, bevelEnabled: true, bevelThickness: 0.07, bevelSize: 0.06, bevelSegments: 6,
+    // ---- LAYER 3 (PCB CORE): Internal Encrypted OTP Processor Board + Instanced Gold Pins ----
+    const layerPcb = new THREE.Group();
+    const pcbGeo = new THREE.ExtrudeGeometry(roundedRect(2.5, 1.62, 0.14), {
+      depth: 0.05, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 2,
     });
-    shieldGeo.center();
-    const shieldMat = new THREE.MeshPhysicalMaterial({
-      color: 0x0ea5e9, emissive: 0x0369a1, emissiveIntensity: 0.35,
-      metalness: 0.45, roughness: 0.10, clearcoat: 1.0, clearcoatRoughness: 0.05, envMapIntensity: 1.8,
-    });
-    const shieldMesh = new THREE.Mesh(shieldGeo, shieldMat);
-    shieldMesh.position.set(-2.55, 0.12, -0.55);
-    shieldMesh.rotation.set(0.1, 0.42, -0.08);
-    heroGroup.add(shieldMesh);
+    pcbGeo.center(); pcbGeo.rotateX(Math.PI / 2);
+    layerPcb.add(new THREE.Mesh(pcbGeo, pcbMat));
 
-    // ---- OBJECT 3: Iridescent Liquid-Glass 3D Blob Orb (Right Side — Dribbble Style!) ----
-    const orbGeo = new THREE.SphereGeometry(0.68, 48, 48);
-    const orbBase = new Float32Array(orbGeo.attributes.position.array);
-    const orbMat = new THREE.MeshPhysicalMaterial({
-      color: 0x8b5cf6,
-      emissive: 0x4c1d95,
-      emissiveIntensity: 0.28,
-      metalness: 0.3,
-      roughness: 0.06,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
-      iridescence: 1.0,
-      iridescenceIOR: 1.45,
-      iridescenceThicknessRange: [120, 520],
-      envMapIntensity: 2.0,
-    });
-    const orbMesh = new THREE.Mesh(orbGeo, orbMat);
-    orbMesh.position.set(2.55, -0.05, -0.65);
-    heroGroup.add(orbMesh);
+    // Central raised 3D Silicon/Titanium OTP Processor Die
+    const chipHousing = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.11, 0.84), titaniumMat);
+    chipHousing.position.y = 0.06;
+    layerPcb.add(chipHousing);
+    const chipCap = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.03, 0.66), goldMat);
+    chipCap.position.y = 0.125;
+    layerPcb.add(chipCap);
+    // Glowing emerald optical signal ring on top of OTP chip
+    const coreDiode = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.035, 0.28), diodeMat);
+    coreDiode.position.y = 0.145;
+    layerPcb.add(coreDiode);
 
-    // Interactive Drag-to-Rotate + Smooth Spring Return
+    // Instanced Gold Circuit Pins & Traces (1 Draw Call for 28 precision gold pins!)
+    const pinGeo = new THREE.BoxGeometry(0.05, 0.03, 0.16);
+    const pins = new THREE.InstancedMesh(pinGeo, goldMat, 28);
+    const dummy = new THREE.Object3D();
+    let pIdx = 0;
+    for (let i = -3; i <= 3; i++) {
+      // North & South pins
+      dummy.position.set(i * 0.11, 0.045, 0.54); dummy.rotation.set(0, 0, 0); dummy.updateMatrix(); pins.setMatrixAt(pIdx++, dummy.matrix);
+      dummy.position.set(i * 0.11, 0.045, -0.54); dummy.updateMatrix(); pins.setMatrixAt(pIdx++, dummy.matrix);
+      // East & West pins
+      dummy.position.set(0.54, 0.045, i * 0.11); dummy.rotation.set(0, Math.PI / 2, 0); dummy.updateMatrix(); pins.setMatrixAt(pIdx++, dummy.matrix);
+      dummy.position.set(-0.54, 0.045, i * 0.11); dummy.updateMatrix(); pins.setMatrixAt(pIdx++, dummy.matrix);
+    }
+    layerPcb.add(pins);
+    vaultRoot.add(layerPcb);
+
+    // ---- LAYER 2 (OPTICAL GLASS WAFER): Precision Clearcoat Shield Plate ----
+    const layerGlass = new THREE.Group();
+    const glassGeo = new THREE.ExtrudeGeometry(roundedRect(2.62, 1.72, 0.18), {
+      depth: 0.04, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 3,
+    });
+    glassGeo.center(); glassGeo.rotateX(Math.PI / 2);
+    layerGlass.add(new THREE.Mesh(glassGeo, glassMat));
+    vaultRoot.add(layerGlass);
+
+    // ---- LAYER 1 (TOP ARMORED LID): Sculpted Titanium Shell + Precision Mail Chevron Inlay ----
+    const layerLid = new THREE.Group();
+    const lidGeo = new THREE.ExtrudeGeometry(roundedRect(2.75, 1.85, 0.22), {
+      depth: 0.11, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: bevelSegs,
+    });
+    lidGeo.center(); lidGeo.rotateX(Math.PI / 2);
+    layerLid.add(new THREE.Mesh(lidGeo, titaniumMat));
+
+    // Recessed Precision Mail Chevron V-Inlay in Brushed Chrome
+    const chev = new THREE.Shape();
+    chev.moveTo(-1.08, 0.56); chev.lineTo(-0.92, 0.56); chev.lineTo(0, -0.10);
+    chev.lineTo(0.92, 0.56); chev.lineTo(1.08, 0.56); chev.lineTo(0, -0.26); chev.closePath();
+    const chevGeo = new THREE.ExtrudeGeometry(chev, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 2 });
+    chevGeo.rotateX(-Math.PI / 2);
+    const chevMesh = new THREE.Mesh(chevGeo, chromeMat);
+    chevMesh.position.set(0, 0.085, 0.04);
+    layerLid.add(chevMesh);
+
+    // Emerald Status LED Slit on front edge of Lid
+    const slitMesh = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.03, 0.05), diodeMat);
+    slitMesh.position.set(0, 0.09, 0.68);
+    layerLid.add(slitMesh);
+    vaultRoot.add(layerLid);
+
+    // Layer Y offsets (Sealed vs Exploded)
+    const layerY = { lid: 0.14, glass: 0.05, pcb: -0.02, base: -0.12 };
+    function applyLayerY() {
+      layerLid.position.y = layerY.lid;
+      layerGlass.position.y = layerY.glass;
+      layerPcb.position.y = layerY.pcb;
+      layerBase.position.y = layerY.base;
+    }
+    applyLayerY();
+
+    // Interactive Touch Drag 360 + Smooth Damping
     let dragging = false, lastX = 0, lastY = 0;
-    let targetRotY = 0, targetRotX = 0.08, curRotY = 0, curRotX = 0.08;
-    let bounceAmt = 0;
+    let targetRotY = -0.32, targetRotX = 0.22, curRotY = -0.32, curRotX = 0.22;
+    let currentMode = "sealed";
 
-    pulse3DMail = () => { bounceAmt = 1.0; };
+    function updateReadout(m) {
+      const map = { sealed: "01 / 03 — SEALED VAULT", exploded: "02 / 03 — EXPLODED HARDWARE LAYERS", core: "03 / 03 — OTP PROCESSOR CORE" };
+      document.getElementById("stageReadout").textContent = map[m] || map.sealed;
+      ["modeSealed", "modeExploded", "modeCore"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle("active", id.toLowerCase().includes(m));
+      });
+    }
 
-    wrap.addEventListener("pointerdown", e => {
-      dragging = true; lastX = e.clientX; lastY = e.clientY;
-    }, { passive: true });
+    setVaultMode = (mode) => {
+      currentMode = mode;
+      updateReadout(mode);
+      const dur = 0.85, ease = "power3.inOut";
+      const useGsap = !!window.gsap;
+      const targets = mode === "exploded"
+        ? { lid: 0.92, glass: 0.34, pcb: -0.22, base: -0.82, cx: 0.2, cy: 1.25, cz: 7.3, ly: 0.05, light: 12 }
+        : mode === "core"
+        ? { lid: 1.35, glass: 0.72, pcb: 0.0, base: -0.95, cx: 0.0, cy: 1.55, cz: 4.5, ly: 0.08, light: 22 }
+        : { lid: 0.14, glass: 0.05, pcb: -0.02, base: -0.12, cx: 0.0, cy: 1.55, cz: 6.4, ly: 0.0, light: 4 };
+
+      if (useGsap) {
+        gsap.to(layerY, { lid: targets.lid, glass: targets.glass, pcb: targets.pcb, base: targets.base, duration: dur, ease, onUpdate: applyLayerY });
+        gsap.to(camState, { x: targets.cx, y: targets.cy, z: targets.cz, lookY: targets.ly, duration: dur, ease });
+        gsap.to(coreLight, { intensity: targets.light, duration: dur, ease });
+      } else {
+        Object.assign(layerY, { lid: targets.lid, glass: targets.glass, pcb: targets.pcb, base: targets.base });
+        applyLayerY();
+        Object.assign(camState, { x: targets.cx, y: targets.cy, z: targets.cz, lookY: targets.ly });
+        coreLight.intensity = targets.light;
+      }
+    };
+
+    resetVaultView = () => {
+      targetRotY = -0.32; targetRotX = 0.22;
+      setVaultMode("sealed");
+    };
+
+    pulseVaultSignal = () => {
+      if (!window.gsap) return;
+      gsap.fromTo(diodeMat, { emissiveIntensity: 5.5 }, { emissiveIntensity: 1.6, duration: 1.1, ease: "power2.out" });
+      if (currentMode === "sealed") {
+        gsap.to(layerY, {
+          lid: 0.38, glass: 0.16, duration: 0.28, ease: "power2.out", onUpdate: applyLayerY,
+          onComplete: () => gsap.to(layerY, { lid: 0.14, glass: 0.05, duration: 0.55, ease: "power3.out", onUpdate: applyLayerY })
+        });
+      }
+    };
+
+    wrap.addEventListener("pointerdown", e => { dragging = true; lastX = e.clientX; lastY = e.clientY; }, { passive: true });
     window.addEventListener("pointermove", e => {
       if (!dragging) return;
-      targetRotY += (e.clientX - lastX) * 0.012;
-      targetRotX = Math.max(-0.55, Math.min(0.55, targetRotX + (e.clientY - lastY) * 0.009));
+      targetRotY += (e.clientX - lastX) * 0.011;
+      targetRotX = Math.max(-0.55, Math.min(0.85, targetRotX + (e.clientY - lastY) * 0.008));
       lastX = e.clientX; lastY = e.clientY;
     }, { passive: true });
     window.addEventListener("pointerup", () => { dragging = false; }, { passive: true });
 
+    let isVisible = true;
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver(entries => { isVisible = entries[0].isIntersecting; }, { threshold: 0.05 }).observe(wrap);
+    }
+
     function resize() {
-      const w = wrap.clientWidth || 360, h = wrap.clientHeight || 220;
+      const w = wrap.clientWidth || 360, h = wrap.clientHeight || 270;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
-      const compact = w < 520;
-      heroGroup.scale.setScalar(compact ? 0.78 : 0.96);
-      shieldMesh.position.x = compact ? -2.05 : -2.65;
-      orbMesh.position.x = compact ? 2.05 : 2.65;
+      const s = w < 480 ? 0.86 : 1.05;
+      vaultRoot.scale.setScalar(s);
     }
     window.addEventListener("resize", resize, { passive: true });
     resize();
@@ -1375,44 +1449,19 @@ let pulse3DMail = () => {};
     const clock = new THREE.Clock();
     function animate() {
       requestAnimationFrame(animate);
-      if (document.hidden) return;
+      if (document.hidden || !isVisible) return;
       const t = clock.getElapsedTime();
 
-      if (!dragging) {
-        // Gentle spring back toward showcase angle
-        targetRotY += (Math.sin(t * 0.55) * 0.24 - targetRotY) * 0.03;
-        targetRotX += (0.08 + Math.cos(t * 0.45) * 0.06 - targetRotX) * 0.03;
-      }
-      curRotY += (targetRotY - curRotY) * 0.1;
-      curRotX += (targetRotX - curRotX) * 0.1;
+      if (!dragging) targetRotY += 0.0028;
+      curRotY += (targetRotY - curRotY) * 0.09;
+      curRotX += (targetRotX - curRotX) * 0.09;
 
-      // New-mail celebratory 3D bounce
-      if (bounceAmt > 0.005) bounceAmt *= 0.92; else bounceAmt = 0;
-      const popScale = 1 + Math.sin(bounceAmt * Math.PI) * 0.14;
+      vaultRoot.rotation.y = curRotY;
+      vaultRoot.rotation.x = curRotX;
+      vaultRoot.position.y = Math.sin(t * 1.15) * 0.06;
 
-      envGroup.rotation.y = curRotY;
-      envGroup.rotation.x = curRotX;
-      envGroup.position.y = Math.sin(t * 1.4) * 0.11 + bounceAmt * 0.25;
-      envGroup.scale.setScalar(popScale);
-
-      notifMesh.position.y = 0.86 + Math.sin(t * 2.4) * 0.07;
-      notifMesh.scale.setScalar(1 + Math.sin(t * 2.8) * 0.06 + bounceAmt * 0.25);
-
-      shieldMesh.position.y = 0.12 + Math.sin(t * 1.2 + 1.2) * 0.15;
-      shieldMesh.rotation.y = 0.42 + Math.sin(t * 0.9) * 0.22;
-
-      // Smooth organic liquid morph on the iridescent glass orb
-      const pos = orbGeo.attributes.position;
-      for (let i = 0; i < pos.count; i++) {
-        const bx = orbBase[i * 3], by = orbBase[i * 3 + 1], bz = orbBase[i * 3 + 2];
-        const disp = 1 + 0.09 * Math.sin(bx * 3.1 + t * 1.4) * Math.cos(by * 3.1 + t * 1.1) * Math.sin(bz * 2.7 + t * 0.9);
-        pos.setXYZ(i, bx * disp, by * disp, bz * disp);
-      }
-      pos.needsUpdate = true;
-      orbGeo.computeVertexNormals();
-      orbMesh.position.y = -0.05 + Math.cos(t * 1.15) * 0.14;
-      orbMesh.rotation.y = t * 0.35;
-
+      camera.position.set(camState.x, camState.y, camState.z);
+      camera.lookAt(0, camState.lookY, 0);
       renderer.render(scene, camera);
     }
     animate();
@@ -1420,41 +1469,30 @@ let pulse3DMail = () => {};
   boot();
 })();
 
-/* ====== App State & Zero-Blink Inbox Engine ====== */
+/* =====================================================================
+   APP STATE, GOOGLE AUTH, ZERO-BLINK SYNC & STEALTH ADMIN PANEL
+===================================================================== */
 const GOOGLE_CLIENT_ID = "__GOOGLE_CLIENT_ID__";
 let S = {
-  user: null,
-  activeAlias: "",
-  mode: "single",
-  messages: [],
-  byUid: {},
-  renderedUids: [],
-  lastScopeKey: "",
-  timer: null,
-  inFlight: false,
+  user: null, activeAlias: "", mode: "single",
+  messages: [], byUid: {}, renderedUids: [], lastScopeKey: "", timer: null, inFlight: false,
 };
 
-function esc(s) {
-  return String(s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-}
+function esc(s) { return String(s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function toast(msg, err = false) {
   const t = document.getElementById("toast");
-  t.textContent = msg;
-  t.className = "toast show" + (err ? " err" : "");
-  clearTimeout(t._id);
-  t._id = setTimeout(() => t.className = "toast", 2200);
+  t.textContent = msg; t.className = "toast show" + (err ? " err" : "");
+  clearTimeout(t._id); t._id = setTimeout(() => t.className = "toast", 2200);
 }
 async function copyStr(txt, label = "Copied!") {
   try { await navigator.clipboard.writeText(txt); } catch {
-    const a = document.createElement("textarea"); a.value = txt;
-    document.body.appendChild(a); a.select(); document.execCommand("copy"); a.remove();
+    const a = document.createElement("textarea"); a.value = txt; document.body.appendChild(a);
+    a.select(); document.execCommand("copy"); a.remove();
   }
   toast(label);
 }
 function showView(id) {
-  ["loginView", "pendingView", "appView"].forEach(v =>
-    document.getElementById(v).classList.toggle("hidden", v !== id)
-  );
+  ["loginView", "pendingView", "appView"].forEach(v => document.getElementById(v).classList.toggle("hidden", v !== id));
 }
 
 function initGoogleButton() {
@@ -1465,10 +1503,8 @@ function initGoogleButton() {
   const tryRender = () => {
     if (!window.google || !google.accounts || !google.accounts.id) return setTimeout(tryRender, 200);
     google.accounts.id.initialize({
-      client_id: GOOGLE_CLIENT_ID,
-      callback: handleGoogleCredential,
-      use_fedcm_for_prompt: true,
-      use_fedcm_for_button: true,
+      client_id: GOOGLE_CLIENT_ID, callback: handleGoogleCredential,
+      use_fedcm_for_prompt: true, use_fedcm_for_button: true,
     });
     google.accounts.id.renderButton(document.getElementById("googleBtn"), {
       theme: "filled_black", size: "large", shape: "pill", width: 290, text: "continue_with",
@@ -1479,33 +1515,22 @@ function initGoogleButton() {
 
 async function handleGoogleCredential(resp) {
   const errEl = document.getElementById("loginErr");
-  errEl.style.color = "#6ee7b7";
-  errEl.textContent = "Signing in...";
+  errEl.style.color = "#34d399"; errEl.textContent = "Signing in...";
   try {
-    if (!resp || !resp.credential) {
-      errEl.style.color = "#fca5a5";
-      errEl.textContent = "Google credential missing. Please retry.";
-      return;
-    }
+    if (!resp || !resp.credential) { errEl.style.color = "#fca5a5"; errEl.textContent = "Google credential missing."; return; }
     const res = await fetch("/api/auth/google", {
-      method: "POST",
-      credentials: "include",
+      method: "POST", credentials: "include",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({ credential: resp.credential }),
     });
     const text = await res.text();
     let data = {};
     try { data = JSON.parse(text); } catch { data = { ok: false, error: "Server error (" + res.status + ")" }; }
-    if (!data.ok) {
-      errEl.style.color = "#fca5a5";
-      errEl.textContent = data.error || "Login failed";
-      return;
-    }
+    if (!data.ok) { errEl.style.color = "#fca5a5"; errEl.textContent = data.error || "Login failed"; return; }
     errEl.textContent = "";
     await checkMe();
   } catch (e) {
-    errEl.style.color = "#fca5a5";
-    errEl.textContent = "Login error: " + (e && e.message ? e.message : e);
+    errEl.style.color = "#fca5a5"; errEl.textContent = "Login error: " + (e && e.message ? e.message : e);
   }
 }
 
@@ -1516,44 +1541,35 @@ async function checkMe() {
     S.user = null;
     document.getElementById("adminNavBtn").classList.remove("show");
     document.getElementById("userPill").classList.remove("show");
-    showView("loginView");
-    initGoogleButton();
-    return;
+    showView("loginView"); initGoogleButton(); return;
   }
   S.user = data.user;
   document.getElementById("userPill").classList.add("show");
   document.getElementById("userNameLbl").textContent = S.user.name.split(" ")[0];
   document.getElementById("userAvWrap").innerHTML = S.user.picture
     ? `<img src="${esc(S.user.picture)}" alt="" />`
-    : `<span class="av-fallback">${esc(S.user.email[0].toUpperCase())}</span>`;
+    : `<span class="av-fb">${esc(S.user.email[0].toUpperCase())}</span>`;
   document.getElementById("adminNavBtn").classList.toggle("show", !!S.user.is_admin);
 
   if (!S.user.enabled) {
     document.getElementById("pendingEmail").textContent = S.user.email;
-    showView("pendingView");
-    return;
+    showView("pendingView"); return;
   }
 
-  showView("appView");
-  updateQuotaUI();
+  showView("appView"); updateQuotaUI();
   if (!S.user.aliases.length) {
     await createAlias(false);
   } else {
     if (!S.activeAlias || !S.user.aliases.includes(S.activeAlias)) S.activeAlias = S.user.aliases[0];
-    renderAliasUI();
-    fetchInbox(true);
+    renderAliasUI(); fetchInbox(true);
   }
   if (!S.timer) S.timer = setInterval(() => { if (S.user && S.user.enabled) fetchInbox(false); }, 2500);
 }
 
 function updateQuotaUI() {
   const b = document.getElementById("quotaBadge");
-  if (S.user.is_admin || S.user.daily_limit === 0) {
-    b.textContent = "Unlimited • Active";
-  } else {
-    const left = Math.max(0, S.user.daily_limit - S.user.used_today);
-    b.textContent = `${left} / ${S.user.daily_limit} left today`;
-  }
+  if (S.user.is_admin || S.user.daily_limit === 0) b.textContent = "Unlimited";
+  else b.textContent = `${Math.max(0, S.user.daily_limit - S.user.used_today)} / ${S.user.daily_limit} left today`;
 }
 
 function renderAliasUI() {
@@ -1567,21 +1583,15 @@ function renderAliasUI() {
   ).join("");
 }
 
-function pickAlias(a) {
-  S.activeAlias = a;
-  S.lastScopeKey = "";
-  renderAliasUI();
-  fetchInbox(true);
-}
+function pickAlias(a) { S.activeAlias = a; S.lastScopeKey = ""; renderAliasUI(); fetchInbox(true); }
 
 function copyActive() {
   if (!S.activeAlias) return;
   copyStr(S.activeAlias, "Email Copied!");
-  pulse3DMail();
-  const st = document.getElementById("emailStage");
-  const lb = document.getElementById("copyLbl");
+  pulseVaultSignal();
+  const st = document.getElementById("emailStage"); const lb = document.getElementById("copyLbl");
   st.classList.add("flash"); lb.textContent = "Copied ✓";
-  setTimeout(() => { st.classList.remove("flash"); lb.textContent = "Copy"; }, 1300);
+  setTimeout(() => { st.classList.remove("flash"); lb.textContent = "Copy"; }, 1200);
 }
 
 function toggleCustom() {
@@ -1593,32 +1603,21 @@ function toggleCustom() {
 async function createAlias(isCustom, btn) {
   if (btn) { const i = btn.querySelector(".ico"); if (i) { i.classList.remove("spin"); void i.offsetWidth; i.classList.add("spin"); } }
   const prefix = isCustom ? document.getElementById("customPrefix").value.trim() : "";
-  if (isCustom && !prefix) return toast("Koi naam toh likho!", true);
+  if (isCustom && !prefix) return toast("Enter an alias prefix", true);
   const res = await fetch("/api/alias", {
-    method: "POST",
-    credentials: "include",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({ prefix }),
+    method: "POST", credentials: "include",
+    headers: {"Content-Type": "application/json"}, body: JSON.stringify({ prefix }),
   });
   const data = await res.json();
   if (!data.ok) return toast(data.error || "Failed", true);
-  S.user = data.user;
-  S.activeAlias = data.alias;
-  S.lastScopeKey = "";
-  pulse3DMail();
-  if (isCustom) {
-    document.getElementById("customPrefix").value = "";
-    document.getElementById("customBar").classList.remove("open");
-  }
-  updateQuotaUI();
-  renderAliasUI();
-  toast("New Temp Mail Ready!");
-  fetchInbox(true);
+  S.user = data.user; S.activeAlias = data.alias; S.lastScopeKey = "";
+  pulseVaultSignal();
+  if (isCustom) { document.getElementById("customPrefix").value = ""; document.getElementById("customBar").classList.remove("open"); }
+  updateQuotaUI(); renderAliasUI(); toast("New Alias Ready!"); fetchInbox(true);
 }
 
 function setMode(m) {
-  S.mode = m;
-  S.lastScopeKey = "";
+  S.mode = m; S.lastScopeKey = "";
   document.getElementById("tabSingle").classList.toggle("active", m === "single");
   document.getElementById("tabAll").classList.toggle("active", m === "all");
   fetchInbox(true);
@@ -1647,11 +1646,10 @@ function buildMailRowHtml(m, animateNew) {
 function renderEmpty() {
   return `
     <div class="empty">
-      <div class="empty-pill"><span class="live-dot"></span> Listening on __DOMAIN__</div>
-      <h3>Waiting for incoming emails...</h3>
+      <h3>Vault Listening</h3>
       <p>${S.mode === "single"
-        ? `<strong>${esc(S.activeAlias)}</strong> pe OTP ya email aate hi bina blink hue smoothly aa jaayega.`
-        : "Aapke banaye hue kisi bhi temp email pe mail aate hi yahan smoothly aa jaayega."}</p>
+        ? `Incoming OTPs and messages for <strong>${esc(S.activeAlias)}</strong> appear here silently with zero flicker.`
+        : "Any incoming email to your active aliases will appear here silently."}</p>
     </div>`;
 }
 
@@ -1669,34 +1667,27 @@ async function fetchInbox(manual) {
     const msgs = data.messages || [];
     const scopeKey = `${S.mode}|${S.activeAlias}`;
     const body = document.getElementById("inboxBody");
-    S.messages = msgs;
-    S.byUid = {};
+    S.messages = msgs; S.byUid = {};
     msgs.forEach(m => { S.byUid[m.uid] = m; });
 
     const newUids = msgs.map(m => m.uid);
     const scopeChanged = (scopeKey !== S.lastScopeKey);
 
     if (!msgs.length) {
-      if (scopeChanged || S.renderedUids.length > 0 || !body.querySelector(".empty")) {
-        body.innerHTML = renderEmpty();
-      }
-      S.renderedUids = [];
-      S.lastScopeKey = scopeKey;
-      return;
+      if (scopeChanged || S.renderedUids.length > 0 || !body.querySelector(".empty")) body.innerHTML = renderEmpty();
+      S.renderedUids = []; S.lastScopeKey = scopeKey; return;
     }
 
     if (scopeChanged || S.renderedUids.length === 0) {
       body.innerHTML = msgs.map(m => buildMailRowHtml(m, false)).join("");
-      S.renderedUids = newUids;
-      S.lastScopeKey = scopeKey;
-      return;
+      S.renderedUids = newUids; S.lastScopeKey = scopeKey; return;
     }
 
     const existingSet = new Set(S.renderedUids);
     const arrived = msgs.filter(m => !existingSet.has(m.uid));
     if (arrived.length > 0) {
       body.insertAdjacentHTML("afterbegin", arrived.map(m => buildMailRowHtml(m, true)).join(""));
-      pulse3DMail();
+      pulseVaultSignal();
       toast(arrived[0].otp ? `New OTP: ${arrived[0].otp}` : "New Email Arrived!");
     }
 
@@ -1705,8 +1696,7 @@ async function fetchInbox(manual) {
       if (tEl && tEl.textContent !== m.time_label) tEl.textContent = m.time_label;
     });
 
-    S.renderedUids = newUids;
-    S.lastScopeKey = scopeKey;
+    S.renderedUids = newUids; S.lastScopeKey = scopeKey;
   } finally {
     S.inFlight = false;
     if (manual) btn.textContent = "Refresh";
@@ -1739,19 +1729,16 @@ function switchView(v) {
 function closeModal(id) { document.getElementById(id).classList.remove("open"); }
 
 /* Stealth Admin Panel */
-async function openAdmin() {
-  document.getElementById("adminModal").classList.add("open");
-  await loadAdminData();
-}
+async function openAdmin() { document.getElementById("adminModal").classList.add("open"); await loadAdminData(); }
 async function loadAdminData() {
   const res = await fetch("/api/admin/users", { credentials: "include", cache: "no-store" });
   const data = await res.json();
   if (!data.ok) return toast(data.error || "Unauthorized", true);
   const st = data.sync || {};
   document.getElementById("adminStats").innerHTML = `
-    <div class="stat-pill">IMAP: <strong style="color:${st.connected ? '#6ee7b7' : '#fca5a5'}">${st.connected ? 'Live (2s Sync)' : (st.last_error || 'Not Connected')}</strong></div>
-    <div class="stat-pill">Cached Mails: <strong>${st.cached_count || 0}</strong></div>
-    <div class="stat-pill">Users: <strong>${data.users.length}</strong></div>
+    <div class="stat-pill">IMAP: <strong style="color:${st.connected ? '#34d399' : '#fca5a5'}">${st.connected ? 'LIVE (2s)' : (st.last_error || 'OFFLINE')}</strong></div>
+    <div class="stat-pill">CACHED: <strong>${st.cached_count || 0}</strong></div>
+    <div class="stat-pill">USERS: <strong>${data.users.length}</strong></div>
     <button class="btn-sm" onclick="forceSync()">↻ Sync Now</button>`;
 
   document.getElementById("adminUsersList").innerHTML = data.users.map(u => {
@@ -1760,14 +1747,14 @@ async function loadAdminData() {
     return `
       <div class="u-card">
         <div class="u-info">
-          <div class="u-email">${esc(u.email)} ${u.is_admin ? '<span style="color:#c4b5fd;font-size:11px;">(ADMIN)</span>' : ''}</div>
-          <div class="u-meta">Today: <strong>${u.used_today}</strong> / ${limText} • Total aliases: ${u.total_aliases}</div>
+          <div class="u-email">${esc(u.email)} ${u.is_admin ? '<span style="color:#f6d88b;font-size:11px;">(ADMIN)</span>' : ''}</div>
+          <div class="u-meta">TODAY: <strong>${u.used_today}</strong> / ${limText} • ALIASES: ${u.total_aliases}</div>
         </div>
         ${u.is_admin ? '' : `
         <div class="u-ctrl">
           <input id="lim_${safeId}" class="limit-in" type="number" min="0" value="${u.daily_limit}" title="0 = Unlimited" />
-          <button class="btn-save-u" onclick="adminSaveUser('${esc(u.email)}', ${u.enabled ? 'true' : 'false'}, '${safeId}')">Save Limit</button>
-          <button class="btn-toggle ${u.enabled ? 'on' : 'off'}" onclick="adminSaveUser('${esc(u.email)}', ${u.enabled ? 'false' : 'true'}, '${safeId}')">${u.enabled ? 'Enabled ✓' : 'Disabled ✕'}</button>
+          <button class="btn-save-u" onclick="adminSaveUser('${esc(u.email)}', ${u.enabled ? 'true' : 'false'}, '${safeId}')">Save</button>
+          <button class="btn-toggle ${u.enabled ? 'on' : 'off'}" onclick="adminSaveUser('${esc(u.email)}', ${u.enabled ? 'false' : 'true'}, '${safeId}')">${u.enabled ? 'Enabled' : 'Disabled'}</button>
         </div>`}
       </div>`;
   }).join("");
@@ -1776,46 +1763,37 @@ async function loadAdminData() {
 async function adminAddUser() {
   const email = document.getElementById("newEmail").value.trim().toLowerCase();
   const limit = parseInt(document.getElementById("newLimit").value || "5", 10);
-  if (!email || !email.includes("@")) return toast("Valid Gmail daalo!", true);
+  if (!email || !email.includes("@")) return toast("Valid Gmail required", true);
   const res = await fetch("/api/admin/users", {
-    method: "POST",
-    credentials: "include",
+    method: "POST", credentials: "include",
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify({ email, enabled: true, daily_limit: isNaN(limit) ? 5 : Math.max(0, limit) }),
   });
   const data = await res.json();
   if (!data.ok) return toast(data.error || "Failed", true);
-  document.getElementById("newEmail").value = "";
-  toast(`${email} enabled!`);
-  loadAdminData();
+  document.getElementById("newEmail").value = ""; toast(`${email} enabled!`); loadAdminData();
 }
 
 async function adminSaveUser(email, enabled, safeId) {
   const limEl = document.getElementById("lim_" + safeId);
   const limit = parseInt(limEl ? limEl.value : "5", 10);
   const res = await fetch("/api/admin/users", {
-    method: "POST",
-    credentials: "include",
+    method: "POST", credentials: "include",
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify({ email, enabled, daily_limit: isNaN(limit) ? 5 : Math.max(0, limit) }),
   });
   const data = await res.json();
   if (!data.ok) return toast(data.error || "Update failed", true);
-  toast("Permission updated!");
-  loadAdminData();
+  toast("Permission updated!"); loadAdminData();
 }
 
 async function forceSync() {
   await fetch("/api/admin/sync", { method: "POST", credentials: "include" });
-  toast("Instant IMAP Sync triggered!");
-  setTimeout(loadAdminData, 800);
+  toast("IMAP Sync triggered!"); setTimeout(loadAdminData, 800);
 }
 
 function logoutConfirm() { if (confirm(`Sign out ${S.user.email}?`)) logout(); }
-async function logout() {
-  await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
-  location.reload();
-}
+async function logout() { await fetch("/api/auth/logout", { method: "POST", credentials: "include" }); location.reload(); }
 
 checkMe();
 </script>
