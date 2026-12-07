@@ -671,167 +671,204 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js" defer></script>
 <style>
   :root {
-    --bg: #040711;
-    --card: rgba(11, 18, 34, 0.72);
-    --solid: #0b1222;
-    --border: rgba(148, 163, 184, 0.15);
+    --bg: #050814;
+    --bg2: #0a1024;
+    --glass: rgba(13, 20, 38, 0.68);
+    --solid: #0b1224;
+    --border: rgba(255, 255, 255, 0.09);
+    --border-hi: rgba(255, 255, 255, 0.18);
     --text: #f8fafc;
     --muted: #94a3b8;
-    --accent: #10b981;
+    --emerald: #10b981;
     --cyan: #06b6d4;
-    --purple: #8b5cf6;
+    --violet: #8b5cf6;
     --danger: #ef4444;
     --warn: #f59e0b;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-    background: var(--bg); color: var(--text); min-height: 100vh;
-    overflow-x: hidden; line-height: 1.45;
+    background: radial-gradient(1200px circle at 50% -10%, #101b38 0%, #060a18 48%, #03050c 100%);
+    color: var(--text); min-height: 100vh; overflow-x: hidden; line-height: 1.45;
   }
 
-  /* Live 3D Starfield + Orbital Depth Canvas */
-  #bg3d {
-    position: fixed; inset: 0; width: 100%; height: 100%;
-    z-index: 0; pointer-events: none;
-  }
-  .aura-glow {
+  /* Soft studio ambient bloom (clean, zero clutter) */
+  .studio-bloom {
     position: fixed; inset: 0; pointer-events: none; z-index: 0;
     background:
-      radial-gradient(620px circle at 12% 10%, rgba(16, 185, 129, 0.13), transparent 55%),
-      radial-gradient(540px circle at 88% 18%, rgba(6, 182, 212, 0.12), transparent 55%),
-      radial-gradient(640px circle at 50% 95%, rgba(139, 92, 246, 0.10), transparent 60%);
+      radial-gradient(520px circle at 20% 12%, rgba(16, 185, 129, 0.12), transparent 60%),
+      radial-gradient(480px circle at 82% 16%, rgba(139, 92, 246, 0.13), transparent 60%),
+      radial-gradient(600px circle at 50% 95%, rgba(6, 182, 212, 0.08), transparent 60%);
   }
 
   .wrap {
-    position: relative; z-index: 1; max-width: 860px; margin: 0 auto;
-    padding: 16px 14px 56px; perspective: 1200px;
+    position: relative; z-index: 1; max-width: 840px; margin: 0 auto;
+    padding: 14px 14px 56px;
   }
 
   /* Header */
-  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 18px; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
   .brand { display: flex; align-items: center; gap: 11px; }
-  .logo-3d {
-    width: 42px; height: 42px; border-radius: 13px;
-    background: linear-gradient(135deg, #10b981, #06b6d4);
-    display: grid; place-items: center; font-weight: 900; font-size: 16px; color: #03150f;
-    box-shadow: 0 10px 28px rgba(16, 185, 129, 0.4), inset 0 1px 1px rgba(255,255,255,0.5);
-    transform-style: preserve-3d;
-    animation: float3d 5s ease-in-out infinite;
+  .logo-badge {
+    width: 42px; height: 42px; border-radius: 14px;
+    background: linear-gradient(145deg, #34d399 0%, #10b981 45%, #0891b2 100%);
+    display: grid; place-items: center; font-weight: 900; font-size: 16px; color: #02140e;
+    box-shadow:
+      0 10px 26px rgba(16, 185, 129, 0.38),
+      inset 0 2px 3px rgba(255, 255, 255, 0.55),
+      inset 0 -3px 6px rgba(0, 0, 0, 0.35);
   }
-  @keyframes float3d {
-    0%, 100% { transform: translateY(0px) rotateY(-8deg) rotateX(6deg); }
-    50% { transform: translateY(-4px) rotateY(8deg) rotateX(-6deg); }
-  }
-  .b-title { font-size: 17px; font-weight: 900; letter-spacing: -0.02em; }
+  .b-title { font-size: 17px; font-weight: 900; letter-spacing: -0.025em; }
   .b-sub { font-size: 11.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
   .live-dot {
-    width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
-    box-shadow: 0 0 10px var(--accent); animation: breathe 2.2s ease-in-out infinite;
+    width: 7px; height: 7px; border-radius: 50%; background: var(--emerald);
+    box-shadow: 0 0 10px var(--emerald); animation: pulseLive 2.2s ease-in-out infinite;
   }
-  @keyframes breathe { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.8); } }
+  @keyframes pulseLive { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.8); } }
 
   .nav-right { display: flex; align-items: center; gap: 8px; }
   .btn-admin {
     display: none; align-items: center; gap: 6px;
-    background: linear-gradient(135deg, rgba(139, 92, 246, 0.28), rgba(6, 182, 212, 0.24));
-    border: 1px solid rgba(167, 139, 250, 0.55); color: #ede9fe;
+    background: linear-gradient(145deg, rgba(139, 92, 246, 0.32), rgba(6, 182, 212, 0.24));
+    border: 1px solid rgba(196, 181, 253, 0.45); color: #f3e8ff;
     padding: 7px 13px; border-radius: 999px; font-size: 12.5px; font-weight: 800;
-    cursor: pointer; transition: transform 0.16s, box-shadow 0.2s;
+    cursor: pointer; box-shadow: 0 8px 22px rgba(139, 92, 246, 0.25), inset 0 1px 1px rgba(255,255,255,0.28);
+    transition: transform 0.15s;
   }
   .btn-admin.show { display: inline-flex; }
-  .btn-admin:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(139, 92, 246, 0.35); }
+  .btn-admin:active { transform: scale(0.95); }
 
   .user-pill {
     display: none; align-items: center; gap: 7px;
-    background: rgba(15, 23, 42, 0.82); border: 1px solid var(--border);
-    padding: 5px 11px 5px 6px; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer;
-    backdrop-filter: blur(12px);
+    background: rgba(15, 23, 42, 0.78); border: 1px solid var(--border-hi);
+    padding: 4px 11px 4px 5px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    cursor: pointer; backdrop-filter: blur(14px);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255,255,255,0.12);
   }
   .user-pill.show { display: inline-flex; }
-  .user-pill img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; }
+  .user-pill img { width: 25px; height: 25px; border-radius: 50%; object-fit: cover; }
   .av-fallback {
-    width: 24px; height: 24px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--cyan));
+    width: 25px; height: 25px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--emerald), var(--cyan));
     color: #03150f; display: grid; place-items: center; font-weight: 900; font-size: 11px;
+  }
+
+  /* Dedicated Interactive 3D Studio Stage (Real Beveled 3D Envelope + Shield + Iridescent Orb) */
+  .stage-3d-wrap {
+    position: relative; width: 100%; height: 220px; margin-bottom: -24px;
+    border-radius: 26px; overflow: hidden; touch-action: pan-y; cursor: grab;
+  }
+  .stage-3d-wrap:active { cursor: grabbing; }
+  #studio3d { width: 100%; height: 100%; display: block; }
+  .stage-hint {
+    position: absolute; top: 12px; right: 14px;
+    font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+    color: rgba(203, 213, 225, 0.72); background: rgba(6, 10, 24, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.1); padding: 4px 10px; border-radius: 999px;
+    backdrop-filter: blur(8px); pointer-events: none;
   }
 
   /* Login & Pending Cards */
   .center-card {
-    max-width: 440px; margin: 54px auto 0; text-align: center;
-    background: var(--card); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
-    border: 1px solid rgba(16, 185, 129, 0.25); border-radius: 26px; padding: 34px 24px;
-    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255,255,255,0.08);
-    animation: cardIn 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+    max-width: 440px; margin: 18px auto 0; text-align: center;
+    background: var(--glass); backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px);
+    border: 1px solid var(--border-hi); border-radius: 26px; padding: 30px 24px;
+    box-shadow: 0 30px 70px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    animation: cardIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   }
-  @keyframes cardIn { from { opacity: 0; transform: translate3d(0, 16px, 0) scale(0.98); } to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }
-  .center-card h1 { font-size: 23px; font-weight: 900; margin-bottom: 8px; letter-spacing: -0.02em; }
+  @keyframes cardIn { from { opacity: 0; transform: translate3d(0, 14px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+  .center-card h1 { font-size: 23px; font-weight: 900; margin-bottom: 8px; letter-spacing: -0.025em; }
   .center-card p { font-size: 13.5px; color: var(--muted); margin-bottom: 22px; }
   .g-btn-wrap { display: flex; justify-content: center; min-height: 44px; }
   .badge-lock {
     display: inline-flex; align-items: center; gap: 6px;
-    background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45);
+    background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.45);
     color: #fde68a; padding: 6px 13px; border-radius: 999px; font-size: 12px; font-weight: 700; margin-bottom: 14px;
   }
 
   .hidden { display: none !important; }
 
-  /* 3D Holographic Hero Card */
-  .hero-shell {
-    position: relative; border-radius: 24px; padding: 1.5px; margin-bottom: 16px;
-    background: linear-gradient(120deg, rgba(16,185,129,0.55), rgba(6,182,212,0.35), rgba(139,92,246,0.45), rgba(16,185,129,0.55));
-    background-size: 260% 260%;
-    animation: holoBorder 8s linear infinite;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 36px rgba(16, 185, 129, 0.12);
-    transform-style: preserve-3d;
-    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  @keyframes holoBorder { 0% { background-position: 0% 50%; } 100% { background-position: 260% 50%; } }
-  .hero {
-    background: rgba(8, 13, 26, 0.92); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
-    border-radius: 22.5px; padding: 20px 18px;
+  /* Frosted 3D Glass Hero Card */
+  .hero-card {
+    position: relative; z-index: 2;
+    background: rgba(11, 18, 36, 0.78); backdrop-filter: blur(28px); -webkit-backdrop-filter: blur(28px);
+    border: 1px solid var(--border-hi); border-radius: 26px; padding: 20px 18px;
+    margin-bottom: 16px;
+    box-shadow:
+      0 28px 65px rgba(0, 0, 0, 0.62),
+      0 0 0 1px rgba(16, 185, 129, 0.12),
+      inset 0 1px 0 rgba(255, 255, 255, 0.16);
   }
   .hero-top {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    font-size: 11.5px; font-weight: 800; color: var(--muted); text-transform: uppercase;
-    letter-spacing: 0.08em; margin-bottom: 11px;
+    font-size: 11px; font-weight: 800; color: var(--muted); text-transform: uppercase;
+    letter-spacing: 0.09em; margin-bottom: 11px;
   }
   .quota-pill {
     text-transform: none; letter-spacing: 0;
-    background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.38);
-    color: #6ee7b7; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(6, 182, 212, 0.16));
+    border: 1px solid rgba(52, 211, 153, 0.4); color: #6ee7b7;
+    padding: 3px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 800;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.2);
   }
+
   .email-stage {
     display: flex; align-items: center; gap: 10px;
-    background: rgba(2, 6, 23, 0.85); border: 1px solid rgba(16, 185, 129, 0.32);
-    border-radius: 16px; padding: 13px 14px;
-    box-shadow: inset 0 2px 12px rgba(0, 0, 0, 0.55);
+    background: rgba(4, 8, 20, 0.85); border: 1px solid rgba(52, 211, 153, 0.32);
+    border-radius: 17px; padding: 13px 14px;
+    box-shadow: inset 0 3px 14px rgba(0, 0, 0, 0.65), 0 1px 0 rgba(255, 255, 255, 0.06);
     transition: border-color 0.2s, box-shadow 0.2s;
   }
-  .email-stage.flash { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22), inset 0 2px 12px rgba(0,0,0,0.5); }
+  .email-stage.flash {
+    border-color: var(--emerald);
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25), inset 0 3px 14px rgba(0,0,0,0.6);
+  }
   .email-text {
     flex: 1; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: clamp(14.5px, 3.9vw, 19.5px); font-weight: 800; color: #ecfdf5;
+    font-size: clamp(14.5px, 3.9vw, 19.5px); font-weight: 800; color: #f0fdfa;
     word-break: break-all; transition: opacity 0.15s, transform 0.15s;
   }
   .email-text.swap { opacity: 0; transform: translate3d(0, -6px, 0); }
 
+  /* Tactile 3D Glossy Buttons (Dribbble Keycap / Glass Feel) */
   .btn-copy {
-    flex-shrink: 0; background: linear-gradient(135deg, #10b981, #06b6d4);
-    color: #03150f; border: none; border-radius: 12px; padding: 10px 16px;
+    flex-shrink: 0;
+    background: linear-gradient(180deg, #34d399 0%, #10b981 55%, #059669 100%);
+    color: #021a12; border: none; border-radius: 13px; padding: 11px 17px;
     font-size: 13.5px; font-weight: 900; cursor: pointer;
-    box-shadow: 0 8px 22px rgba(16, 185, 129, 0.35); transition: transform 0.12s, filter 0.15s;
+    box-shadow:
+      0 8px 22px rgba(16, 185, 129, 0.4),
+      inset 0 2px 2px rgba(255, 255, 255, 0.55),
+      inset 0 -3px 4px rgba(0, 0, 0, 0.25);
+    transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.15s;
   }
-  .btn-copy:active { transform: scale(0.94); }
+  .btn-copy:active { transform: translateY(2px) scale(0.96); box-shadow: 0 3px 10px rgba(16, 185, 129, 0.3); }
 
-  .actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; margin-top: 12px; }
-  .btn-sec {
-    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    background: rgba(25, 36, 58, 0.72); color: var(--text);
-    border: 1px solid var(--border); border-radius: 13px; padding: 11px 10px;
-    font-size: 13px; font-weight: 700; cursor: pointer; transition: transform 0.12s, background 0.18s, border-color 0.18s;
+  .actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 12px; }
+  .btn-3d {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    background: linear-gradient(180deg, rgba(38, 52, 84, 0.85) 0%, rgba(20, 30, 54, 0.92) 100%);
+    color: var(--text); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 14px;
+    padding: 11px 12px; font-size: 13px; font-weight: 800; cursor: pointer;
+    box-shadow:
+      0 8px 20px rgba(0, 0, 0, 0.38),
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.18),
+      inset 0 -3px 5px rgba(0, 0, 0, 0.35);
+    transition: transform 0.12s, border-color 0.18s;
   }
-  .btn-sec:hover { background: rgba(38, 52, 82, 0.85); border-color: rgba(16, 185, 129, 0.4); }
-  .btn-sec:active { transform: scale(0.96); }
+  .btn-3d:hover { border-color: rgba(52, 211, 153, 0.45); }
+  .btn-3d:active { transform: translateY(2px) scale(0.97); }
+  .ico-3d {
+    width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center;
+    font-size: 12px; font-weight: 900;
+    background: linear-gradient(145deg, rgba(16, 185, 129, 0.35), rgba(6, 182, 212, 0.3));
+    box-shadow: inset 0 1px 1px rgba(255,255,255,0.35), 0 3px 8px rgba(0,0,0,0.35);
+    color: #6ee7b7;
+  }
+  .ico-3d.violet {
+    background: linear-gradient(145deg, rgba(139, 92, 246, 0.42), rgba(56, 189, 248, 0.3));
+    color: #ddd6fe;
+  }
   .spin { animation: spinOnce 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
   @keyframes spinOnce { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
@@ -839,158 +876,145 @@ HTML_PAGE = r"""<!DOCTYPE html>
   .custom-bar.open { display: flex; animation: cardIn 0.18s ease; }
   .custom-in {
     flex: 1; display: flex; align-items: center;
-    background: rgba(2, 6, 23, 0.88); border: 1px solid var(--border);
-    border-radius: 12px; padding: 0 12px;
+    background: rgba(4, 8, 20, 0.9); border: 1px solid var(--border-hi);
+    border-radius: 13px; padding: 0 12px;
   }
   .custom-in input {
     width: 100%; background: transparent; border: none; outline: none;
     color: var(--text); font-size: 14px; padding: 10px 4px; font-family: monospace;
   }
-  .custom-dom { color: var(--accent); font-family: monospace; font-size: 13.5px; font-weight: 800; }
+  .custom-dom { color: var(--emerald); font-family: monospace; font-size: 13.5px; font-weight: 800; }
 
   .chips { display: flex; gap: 7px; margin-top: 12px; overflow-x: auto; scrollbar-width: none; }
   .chips::-webkit-scrollbar { display: none; }
   .chip {
-    flex-shrink: 0; font-size: 12px; font-family: monospace; padding: 5px 11px;
-    border-radius: 999px; background: rgba(15, 23, 42, 0.84); color: var(--muted);
+    flex-shrink: 0; font-size: 12px; font-family: monospace; padding: 5px 12px;
+    border-radius: 999px; background: rgba(15, 23, 42, 0.85); color: var(--muted);
     border: 1px solid var(--border); cursor: pointer; transition: all 0.16s;
   }
-  .chip.active { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.55); font-weight: 700; }
+  .chip.active {
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(6, 182, 212, 0.18));
+    color: #6ee7b7; border-color: rgba(52, 211, 153, 0.55); font-weight: 800;
+  }
 
   /* Inbox Glass Panel */
   .inbox-card {
-    background: var(--card); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
-    border: 1px solid var(--border); border-radius: 24px; overflow: hidden;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255,255,255,0.06);
+    background: var(--glass); backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px);
+    border: 1px solid var(--border-hi); border-radius: 26px; overflow: hidden;
+    box-shadow: 0 26px 60px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   }
   .inbox-head {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-    gap: 10px; padding: 13px 16px; border-bottom: 1px solid var(--border);
-    background: rgba(10, 17, 32, 0.72);
+    gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border);
+    background: rgba(9, 15, 30, 0.72);
   }
-  .tabs { display: inline-flex; background: rgba(2, 6, 23, 0.75); border-radius: 11px; padding: 3px; border: 1px solid var(--border); }
+  .tabs { display: inline-flex; background: rgba(4, 8, 20, 0.82); border-radius: 12px; padding: 3px; border: 1px solid var(--border); }
   .tab {
-    border: none; background: transparent; color: var(--muted); padding: 6px 12px;
-    border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.15s;
+    border: none; background: transparent; color: var(--muted); padding: 6px 13px;
+    border-radius: 9px; font-size: 12px; font-weight: 800; cursor: pointer; transition: all 0.15s;
   }
-  .tab.active { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
-  .ref-ctrl { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted); }
+  .tab.active { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; box-shadow: inset 0 1px 0 rgba(255,255,255,0.15); }
+  .ref-ctrl { display: flex; align-items: center; gap: 8px; }
   .sync-badge {
-    display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700;
-    color: #6ee7b7; background: rgba(16, 185, 129, 0.12); padding: 4px 9px; border-radius: 999px;
+    display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800;
+    color: #6ee7b7; background: rgba(16, 185, 129, 0.13); border: 1px solid rgba(16, 185, 129, 0.3);
+    padding: 4px 10px; border-radius: 999px;
   }
   .btn-sm {
-    background: rgba(30, 41, 59, 0.85); border: 1px solid var(--border); color: var(--text);
-    border-radius: 10px; padding: 6px 11px; font-size: 12px; font-weight: 700; cursor: pointer;
-    transition: border-color 0.15s, transform 0.12s;
+    background: rgba(30, 41, 59, 0.85); border: 1px solid var(--border-hi); color: var(--text);
+    border-radius: 10px; padding: 6px 12px; font-size: 12px; font-weight: 800; cursor: pointer;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.14);
   }
   .btn-sm:active { transform: scale(0.95); }
 
-  /* 3D Orbital Empty State (Zero-Lag Pure CSS 3D) */
-  .empty { padding: 48px 20px; text-align: center; }
-  .orb-stage {
-    position: relative; width: 92px; height: 92px; margin: 0 auto 16px;
-    perspective: 500px; transform-style: preserve-3d; display: grid; place-items: center;
-  }
-  .orb-ring {
-    position: absolute; inset: 0; border-radius: 50%;
-    border: 2px solid rgba(16, 185, 129, 0.55);
-    box-shadow: 0 0 18px rgba(16, 185, 129, 0.2);
-    will-change: transform;
-  }
-  .orb-ring.r1 { animation: orbit1 4.2s linear infinite; border-color: rgba(16, 185, 129, 0.65); }
-  .orb-ring.r2 { animation: orbit2 5.4s linear infinite; border-color: rgba(6, 182, 212, 0.55); }
-  .orb-ring.r3 { animation: orbit3 6.8s linear infinite; border-color: rgba(139, 92, 246, 0.45); }
-  @keyframes orbit1 { from { transform: rotateX(68deg) rotateY(15deg) rotateZ(0deg); } to { transform: rotateX(68deg) rotateY(15deg) rotateZ(360deg); } }
-  @keyframes orbit2 { from { transform: rotateX(55deg) rotateY(-45deg) rotateZ(0deg); } to { transform: rotateX(55deg) rotateY(-45deg) rotateZ(-360deg); } }
-  @keyframes orbit3 { from { transform: rotateX(-55deg) rotateY(50deg) rotateZ(0deg); } to { transform: rotateX(-55deg) rotateY(50deg) rotateZ(360deg); } }
-  .orb-core {
-    width: 38px; height: 38px; border-radius: 50%;
-    background: radial-gradient(circle at 30% 30%, #6ee7b7, #10b981 55%, #065f46);
-    display: grid; place-items: center; color: #03150f; font-weight: 900; font-size: 17px;
-    box-shadow: 0 0 28px rgba(16, 185, 129, 0.65);
+  /* Empty State */
+  .empty { padding: 40px 20px; text-align: center; }
+  .empty-pill {
+    display: inline-flex; align-items: center; gap: 8px; padding: 7px 15px; border-radius: 999px;
+    background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.35);
+    color: #6ee7b7; font-size: 12px; font-weight: 800; margin-bottom: 12px;
   }
   .empty h3 { font-size: 16px; font-weight: 800; margin-bottom: 5px; }
   .empty p { font-size: 12.5px; color: var(--muted); max-width: 360px; margin: 0 auto; }
 
-  /* Mail Rows (ZERO BLINK: only .mail-new animates once on arrival) */
+  /* Mail Rows (ZERO BLINK) */
   .mail-row {
-    display: flex; align-items: flex-start; gap: 12px; padding: 15px 16px;
-    border-bottom: 1px solid var(--border); cursor: pointer;
-    transition: background 0.16s, transform 0.16s;
+    display: flex; align-items: flex-start; gap: 13px; padding: 15px 17px;
+    border-bottom: 1px solid var(--border); cursor: pointer; transition: background 0.15s;
   }
   .mail-row:last-child { border-bottom: none; }
-  .mail-row:hover { background: rgba(30, 41, 59, 0.55); }
-  .mail-row.mail-new {
-    animation: slideNew 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  }
+  .mail-row:hover { background: rgba(30, 41, 59, 0.45); }
+  .mail-row.mail-new { animation: slideNew 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
   @keyframes slideNew {
-    0% { opacity: 0; transform: translate3d(0, -14px, 0) scale(0.98); background: rgba(16, 185, 129, 0.16); }
+    0% { opacity: 0; transform: translate3d(0, -14px, 0) scale(0.98); background: rgba(16, 185, 129, 0.18); }
     100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); background: transparent; }
   }
   .av {
-    flex-shrink: 0; width: 42px; height: 42px; border-radius: 13px;
-    background: linear-gradient(135deg, rgba(16, 185, 129, 0.25), rgba(6, 182, 212, 0.25));
-    border: 1px solid rgba(16, 185, 129, 0.4); display: grid; place-items: center;
-    font-weight: 900; font-size: 15px; color: #6ee7b7;
+    flex-shrink: 0; width: 44px; height: 44px; border-radius: 14px;
+    background: linear-gradient(145deg, rgba(16, 185, 129, 0.32), rgba(6, 182, 212, 0.25));
+    border: 1px solid rgba(52, 211, 153, 0.42); display: grid; place-items: center;
+    font-weight: 900; font-size: 16px; color: #a7f3d0;
+    box-shadow: 0 8px 18px rgba(0,0,0,0.35), inset 0 1.5px 1px rgba(255,255,255,0.3);
   }
   .m-main { flex: 1; min-width: 0; }
   .m-top { display: flex; justify-content: space-between; gap: 8px; }
   .m-from { font-size: 14px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .m-time { font-size: 11px; color: var(--muted); white-space: nowrap; }
-  .m-subj { font-size: 13.5px; font-weight: 600; color: #e2e8f0; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .m-subj { font-size: 13.5px; font-weight: 700; color: #e2e8f0; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .m-snip { font-size: 12px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .m-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .otp-btn {
-    background: rgba(16, 185, 129, 0.18); border: 1px solid rgba(16, 185, 129, 0.55);
-    color: #6ee7b7; font-family: monospace; font-size: 12.5px; font-weight: 800;
-    padding: 4px 11px; border-radius: 9px; cursor: pointer; transition: transform 0.12s, background 0.15s;
+    background: linear-gradient(145deg, rgba(16, 185, 129, 0.26), rgba(6, 182, 212, 0.2));
+    border: 1px solid rgba(52, 211, 153, 0.58); color: #a7f3d0;
+    font-family: monospace; font-size: 12.5px; font-weight: 900;
+    padding: 4px 12px; border-radius: 10px; cursor: pointer;
+    box-shadow: 0 5px 14px rgba(16, 185, 129, 0.2), inset 0 1px 0 rgba(255,255,255,0.28);
   }
   .otp-btn:active { transform: scale(0.95); }
-  .to-tag { font-size: 11px; font-family: monospace; color: var(--muted); background: rgba(2, 6, 23, 0.72); padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border); }
+  .to-tag { font-size: 11px; font-family: monospace; color: var(--muted); background: rgba(4, 8, 20, 0.78); padding: 3px 8px; border-radius: 7px; border: 1px solid var(--border); }
 
   /* Modals */
   .backdrop {
-    position: fixed; inset: 0; z-index: 50; background: rgba(2, 6, 23, 0.82);
-    backdrop-filter: blur(10px); display: none; align-items: center; justify-content: center; padding: 12px;
+    position: fixed; inset: 0; z-index: 50; background: rgba(3, 6, 16, 0.82);
+    backdrop-filter: blur(12px); display: none; align-items: center; justify-content: center; padding: 12px;
   }
   .backdrop.open { display: flex; }
   .modal {
     width: 100%; max-width: 720px; max-height: 90vh; background: var(--solid);
-    border: 1px solid rgba(16, 185, 129, 0.22); border-radius: 24px; overflow: hidden;
-    display: flex; flex-direction: column; box-shadow: 0 28px 80px rgba(0, 0, 0, 0.8);
+    border: 1px solid var(--border-hi); border-radius: 26px; overflow: hidden;
+    display: flex; flex-direction: column;
+    box-shadow: 0 32px 80px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255,255,255,0.14);
     animation: cardIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   }
   .m-head {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    padding: 15px 18px; border-bottom: 1px solid var(--border); background: rgba(15, 23, 42, 0.9);
+    padding: 15px 18px; border-bottom: 1px solid var(--border); background: rgba(15, 23, 42, 0.92);
   }
   .m-head h2 { font-size: 15.5px; font-weight: 800; }
   .m-body { padding: 16px 18px; overflow-y: auto; flex: 1; }
-  .btn-x { background: rgba(30, 41, 59, 0.9); color: var(--text); border: 1px solid var(--border); width: 32px; height: 32px; border-radius: 10px; cursor: pointer; }
+  .btn-x { background: rgba(30, 41, 59, 0.9); color: var(--text); border: 1px solid var(--border-hi); width: 32px; height: 32px; border-radius: 10px; cursor: pointer; }
 
-  /* Admin Panel */
   .add-user-row { display: grid; grid-template-columns: 1fr 110px auto; gap: 8px; margin-bottom: 16px; }
   @media (max-width: 540px) { .add-user-row { grid-template-columns: 1fr 1fr; } .add-user-row button { grid-column: span 2; } }
   .in-dark {
-    background: #040711; color: var(--text); border: 1px solid var(--border);
-    border-radius: 11px; padding: 10px 12px; font-size: 13.5px; outline: none; width: 100%;
+    background: #040712; color: var(--text); border: 1px solid var(--border-hi);
+    border-radius: 12px; padding: 10px 12px; font-size: 13.5px; outline: none; width: 100%;
   }
-  .in-dark:focus { border-color: var(--accent); }
+  .in-dark:focus { border-color: var(--emerald); }
   .admin-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; font-size: 12px; }
-  .stat-pill { background: rgba(2, 6, 23, 0.78); border: 1px solid var(--border); padding: 6px 11px; border-radius: 10px; color: var(--muted); }
+  .stat-pill { background: rgba(4, 8, 20, 0.85); border: 1px solid var(--border); padding: 6px 11px; border-radius: 10px; color: var(--muted); }
   .stat-pill strong { color: var(--text); }
   .u-card {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
-    background: rgba(2, 6, 23, 0.68); border: 1px solid var(--border);
-    border-radius: 14px; padding: 12px 14px; margin-bottom: 10px;
+    background: rgba(4, 8, 20, 0.72); border: 1px solid var(--border);
+    border-radius: 15px; padding: 12px 14px; margin-bottom: 10px;
   }
   .u-info { min-width: 180px; flex: 1; }
   .u-email { font-size: 13.5px; font-weight: 800; word-break: break-all; }
   .u-meta { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
   .u-ctrl { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
   .limit-in {
-    width: 72px; background: #0f172a; color: var(--text); border: 1px solid var(--border);
+    width: 72px; background: #0f172a; color: var(--text); border: 1px solid var(--border-hi);
     border-radius: 9px; padding: 6px 8px; font-size: 12.5px; font-weight: 700; text-align: center;
   }
   .btn-toggle { border: none; border-radius: 9px; padding: 7px 11px; font-size: 12px; font-weight: 800; cursor: pointer; }
@@ -1001,28 +1025,27 @@ HTML_PAGE = r"""<!DOCTYPE html>
   .reader-frame { width: 100%; height: 420px; border: 1px solid var(--border); border-radius: 14px; background: #fff; }
   .reader-plain {
     white-space: pre-wrap; word-break: break-word; font-family: monospace; font-size: 12.5px;
-    background: #040711; border: 1px solid var(--border); border-radius: 14px; padding: 14px; max-height: 420px; overflow-y: auto;
+    background: #040712; border: 1px solid var(--border); border-radius: 14px; padding: 14px; max-height: 420px; overflow-y: auto;
   }
   .toast {
     position: fixed; bottom: 20px; left: 50%; transform: translate3d(-50%, 16px, 0);
-    background: linear-gradient(135deg, #10b981, #06b6d4); color: #03150f; font-weight: 900; font-size: 13px;
+    background: linear-gradient(135deg, #34d399, #06b6d4); color: #021a12; font-weight: 900; font-size: 13px;
     padding: 10px 18px; border-radius: 999px; z-index: 99; opacity: 0; pointer-events: none;
-    transition: opacity 0.2s, transform 0.2s; box-shadow: 0 12px 30px rgba(16, 185, 129, 0.4);
+    transition: opacity 0.2s, transform 0.2s; box-shadow: 0 12px 30px rgba(16, 185, 129, 0.45);
   }
   .toast.show { opacity: 1; transform: translate3d(-50%, 0, 0); }
-  .toast.err { background: var(--danger); color: #fff; box-shadow: 0 12px 30px rgba(239, 68, 68, 0.4); }
+  .toast.err { background: var(--danger); color: #fff; box-shadow: 0 12px 30px rgba(239, 68, 68, 0.45); }
 </style>
 </head>
 <body>
-<canvas id="bg3d"></canvas>
-<div class="aura-glow"></div>
+<div class="studio-bloom"></div>
 <div class="wrap">
   <header class="topbar">
     <div class="brand">
-      <div class="logo-3d">SR</div>
+      <div class="logo-badge">SR</div>
       <div>
         <div class="b-title">SR King Temp Mail</div>
-        <div class="b-sub"><span class="live-dot"></span> Live 3D Inbox • __DOMAIN__</div>
+        <div class="b-sub"><span class="live-dot"></span> Studio 3D Inbox • __DOMAIN__</div>
       </div>
     </div>
     <div class="nav-right">
@@ -1033,6 +1056,12 @@ HTML_PAGE = r"""<!DOCTYPE html>
       </button>
     </div>
   </header>
+
+  <!-- Interactive Studio 3D Showcase: Sculpted Beveled 3D Envelope + 3D Shield + Iridescent Glass Orb -->
+  <div class="stage-3d-wrap" id="stageWrap">
+    <canvas id="studio3d"></canvas>
+    <div class="stage-hint">Drag 3D</div>
+  </div>
 
   <section id="loginView" class="center-card hidden">
     <h1>Private Temp Mail</h1>
@@ -1050,30 +1079,28 @@ HTML_PAGE = r"""<!DOCTYPE html>
   </section>
 
   <main id="appView" class="hidden">
-    <div class="hero-shell" id="heroCard3d">
-      <section class="hero">
-        <div class="hero-top">
-          <span>Your Active Temp Email</span>
-          <span class="quota-pill" id="quotaBadge">Unlimited</span>
+    <section class="hero-card">
+      <div class="hero-top">
+        <span>Your Active Temp Email</span>
+        <span class="quota-pill" id="quotaBadge">Unlimited</span>
+      </div>
+      <div class="email-stage" id="emailStage">
+        <div class="email-text" id="activeEmail">Tap New Random →</div>
+        <button class="btn-copy" onclick="copyActive()"><span id="copyLbl">Copy</span></button>
+      </div>
+      <div class="actions">
+        <button class="btn-3d" onclick="createAlias(false, this)"><span class="ico-3d ico">↻</span> New Random</button>
+        <button class="btn-3d" onclick="toggleCustom()"><span class="ico-3d violet">✎</span> Custom Name</button>
+      </div>
+      <div class="custom-bar" id="customBar">
+        <div class="custom-in">
+          <input id="customPrefix" type="text" placeholder="e.g. promo99" onkeydown="if(event.key==='Enter') createAlias(true)" />
+          <span class="custom-dom">@__DOMAIN__</span>
         </div>
-        <div class="email-stage" id="emailStage">
-          <div class="email-text" id="activeEmail">Tap New Random →</div>
-          <button class="btn-copy" onclick="copyActive()"><span id="copyLbl">Copy</span></button>
-        </div>
-        <div class="actions">
-          <button class="btn-sec" onclick="createAlias(false, this)"><span class="ico">↻</span> New Random</button>
-          <button class="btn-sec" onclick="toggleCustom()"><span>✎</span> Custom Name</button>
-        </div>
-        <div class="custom-bar" id="customBar">
-          <div class="custom-in">
-            <input id="customPrefix" type="text" placeholder="e.g. promo99" onkeydown="if(event.key==='Enter') createAlias(true)" />
-            <span class="custom-dom">@__DOMAIN__</span>
-          </div>
-          <button class="btn-copy" onclick="createAlias(true)">Create</button>
-        </div>
-        <div class="chips" id="aliasChips"></div>
-      </section>
-    </div>
+        <button class="btn-copy" onclick="createAlias(true)">Create</button>
+      </div>
+      <div class="chips" id="aliasChips"></div>
+    </section>
 
     <section class="inbox-card">
       <div class="inbox-head">
@@ -1134,146 +1161,213 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <div class="toast" id="toast">Done</div>
 
 <script>
-/* ====== Real Three.js WebGL PBR 3D Scene (Metallic-Glass Sculpture + 3D Wave Mesh) ====== */
-(function initRealWebGL3D() {
+/* ====== DRIBBBLE-GRADE STUDIO 3D ENGINE (Procedural HDRI Softboxes + Sculpted 3D Mail Envelope + 3D Shield + Iridescent Orb) ====== */
+let pulse3DMail = () => {};
+(function initStudio3D() {
   function boot() {
-    if (!window.THREE) return setTimeout(boot, 120);
-    const canvas = document.getElementById("bg3d");
+    if (!window.THREE) return setTimeout(boot, 100);
+    const wrap = document.getElementById("stageWrap");
+    const canvas = document.getElementById("studio3d");
     let renderer;
     try {
       renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
-    } catch (e) {
-      return;
-    }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    } catch (e) { return; }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.25;
+    renderer.toneMappingExposure = 1.3;
+
+    // 1. Build Real Procedural Studio HDRI Environment (Softbox Light Panels for Blender/C4D Gloss Reflections!)
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(0x060916);
+    const makePanel = (color, w, h, x, y, z, rx, ry) => {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, h),
+        new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })
+      );
+      m.position.set(x, y, z); m.rotation.set(rx, ry, 0);
+      envScene.add(m);
+    };
+    makePanel(0xffffff, 14, 6, 0, 9, 2, Math.PI / 2, 0);        // Overhead white studio softbox
+    makePanel(0x34d399, 10, 8, 10, 2, 4, 0, -Math.PI / 2.2);   // Right emerald softbox
+    makePanel(0x38bdf8, 10, 8, -10, 1, 4, 0, Math.PI / 2.2);   // Left cyan softbox
+    makePanel(0xa78bfa, 12, 6, 0, -6, 6, -Math.PI / 2.6, 0);   // Bottom violet bounce fill
+    makePanel(0xffffff, 6, 6, 3, 4, -8, 0, 0);                  // Rear rim reflection
+    const envTex = pmrem.fromScene(envScene, 0.035).texture;
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x040711, 0.048);
+    scene.environment = envTex;
 
-    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
-    camera.position.set(0, 0.4, 9.2);
+    const camera = new THREE.PerspectiveCamera(34, wrap.clientWidth / wrap.clientHeight, 0.1, 60);
+    camera.position.set(0, 0.25, 7.6);
 
-    // Real 3D Studio Lighting (Emerald Key + Cyan Rim + Violet Backlight)
-    scene.add(new THREE.AmbientLight(0x1e293b, 0.9));
-    const keyLight = new THREE.PointLight(0x10b981, 48, 30, 1.5);
-    keyLight.position.set(5.5, 4.5, 6);
-    scene.add(keyLight);
+    // Studio key + rim lights
+    scene.add(new THREE.AmbientLight(0x94a3b8, 0.35));
+    const keyL = new THREE.DirectionalLight(0xffffff, 2.2);
+    keyL.position.set(4, 6, 6);
+    scene.add(keyL);
+    const emL = new THREE.PointLight(0x10b981, 18, 18);
+    emL.position.set(3.8, -1.5, 3.5);
+    scene.add(emL);
+    const vioL = new THREE.PointLight(0x8b5cf6, 16, 18);
+    vioL.position.set(-4.2, 2.2, 3.2);
+    scene.add(vioL);
 
-    const rimLight = new THREE.PointLight(0x06b6d4, 42, 30, 1.5);
-    rimLight.position.set(-6, -2.5, 5);
-    scene.add(rimLight);
+    const heroGroup = new THREE.Group();
+    scene.add(heroGroup);
 
-    const violetLight = new THREE.PointLight(0x8b5cf6, 36, 28, 1.5);
-    violetLight.position.set(0, 5.5, -5);
-    scene.add(violetLight);
-
-    const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
-    dirLight.position.set(2, 6, 8);
-    scene.add(dirLight);
-
-    // 1. Centerpiece: Realistic Liquid-Chrome PBR 3D Torus Knot Sculpture
-    const group = new THREE.Group();
-    scene.add(group);
-
-    const knotGeo = new THREE.TorusKnotGeometry(1.65, 0.44, 140, 28, 2, 3);
-    const chromeMat = new THREE.MeshPhysicalMaterial({
-      color: 0x0f172a,
-      emissive: 0x042f2e,
-      emissiveIntensity: 0.45,
-      metalness: 0.92,
-      roughness: 0.11,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.06,
-      reflectivity: 1.0,
-    });
-    const knotMesh = new THREE.Mesh(knotGeo, chromeMat);
-    group.add(knotMesh);
-
-    // Precision glowing 3D geometric cage around sculpture
-    const cageGeo = new THREE.IcosahedronGeometry(3.15, 1);
-    const cageMat = new THREE.MeshPhysicalMaterial({
-      color: 0x10b981,
-      emissive: 0x06b6d4,
-      emissiveIntensity: 0.55,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.16,
-    });
-    const cageMesh = new THREE.Mesh(cageGeo, cageMat);
-    group.add(cageMesh);
-
-    // Floating 3D metallic-glass prism shards orbiting with real specular reflections
-    const shardGeo = new THREE.OctahedronGeometry(0.24, 0);
-    const shardMat = new THREE.MeshPhysicalMaterial({
-      color: 0x38bdf8,
-      emissive: 0x064e3b,
-      emissiveIntensity: 0.4,
-      metalness: 0.88,
-      roughness: 0.12,
-      clearcoat: 1.0,
-    });
-    const shards = [];
-    for (let i = 0; i < 14; i++) {
-      const m = new THREE.Mesh(shardGeo, shardMat);
-      const angle = (i / 14) * Math.PI * 2;
-      const radius = 3.6 + (i % 3) * 0.9;
-      m.userData = {
-        angle,
-        radius,
-        yBase: ((i % 5) - 2) * 0.85,
-        speed: 0.18 + (i % 4) * 0.06,
-        spin: 0.6 + (i % 3) * 0.4,
-      };
-      const sc = 0.65 + (i % 3) * 0.35;
-      m.scale.set(sc, sc * 1.4, sc);
-      scene.add(m);
-      shards.push(m);
+    // Helper: Rounded Rectangle Shape for sleek Blender-beveled 3D solids
+    function roundedRectShape(w, h, r) {
+      const s = new THREE.Shape();
+      const x = -w / 2, y = -h / 2;
+      s.moveTo(x + r, y);
+      s.lineTo(x + w - r, y);
+      s.quadraticCurveTo(x + w, y, x + w, y + r);
+      s.lineTo(x + w, y + h - r);
+      s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      s.lineTo(x + r, y + h);
+      s.quadraticCurveTo(x, y + h, x, y + h - r);
+      s.lineTo(x, y + r);
+      s.quadraticCurveTo(x, y, x + r, y);
+      return s;
     }
 
-    // 2. Realistic 3D Liquid Wave Terrain Floor (dynamic vertex wave + specular)
-    const planeGeo = new THREE.PlaneGeometry(34, 18, 44, 24);
-    const baseZ = new Float32Array(planeGeo.attributes.position.count);
-    for (let i = 0; i < baseZ.length; i++) baseZ[i] = planeGeo.attributes.position.getZ(i);
-    const planeMat = new THREE.MeshPhysicalMaterial({
-      color: 0x06101f,
-      emissive: 0x022c22,
-      emissiveIntensity: 0.25,
-      metalness: 0.85,
-      roughness: 0.24,
-      wireframe: false,
-      flatShading: true,
+    // ---- OBJECT 1: Sculpted Glossy 3D Mail Envelope (Centerpiece) ----
+    const envGroup = new THREE.Group();
+    heroGroup.add(envGroup);
+
+    // Thick beveled obsidian-glass envelope body
+    const bodyGeo = new THREE.ExtrudeGeometry(roundedRectShape(2.55, 1.72, 0.26), {
+      depth: 0.32, bevelEnabled: true, bevelThickness: 0.11, bevelSize: 0.09, bevelSegments: 8, curveSegments: 24,
     });
-    const terrain = new THREE.Mesh(planeGeo, planeMat);
-    terrain.rotation.x = -Math.PI / 2.35;
-    terrain.position.set(0, -4.1, -3.5);
-    scene.add(terrain);
+    bodyGeo.center();
+    const bodyMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0f1a33,
+      metalness: 0.55,
+      roughness: 0.12,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+      envMapIntensity: 1.5,
+    });
+    envGroup.add(new THREE.Mesh(bodyGeo, bodyMat));
 
-    // Subtle glowing wireframe overlay on terrain for cyber depth
-    const wireTerrain = new THREE.Mesh(
-      planeGeo,
-      new THREE.MeshBasicMaterial({ color: 0x10b981, wireframe: true, transparent: true, opacity: 0.09 })
-    );
-    wireTerrain.rotation.copy(terrain.rotation);
-    wireTerrain.position.set(0, -4.08, -3.5);
-    scene.add(wireTerrain);
+    // Raised Glossy Emerald-Cyan V-Flap on front face
+    const flapShape = new THREE.Shape();
+    flapShape.moveTo(-1.14, 0.72);
+    flapShape.lineTo(1.14, 0.72);
+    flapShape.quadraticCurveTo(1.22, 0.72, 1.16, 0.62);
+    flapShape.lineTo(0.08, -0.14);
+    flapShape.quadraticCurveTo(0, -0.20, -0.08, -0.14);
+    flapShape.lineTo(-1.16, 0.62);
+    flapShape.quadraticCurveTo(-1.22, 0.72, -1.14, 0.72);
+    const flapGeo = new THREE.ExtrudeGeometry(flapShape, {
+      depth: 0.08, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.04, bevelSegments: 6,
+    });
+    const flapMat = new THREE.MeshPhysicalMaterial({
+      color: 0x10b981,
+      emissive: 0x047857,
+      emissiveIntensity: 0.35,
+      metalness: 0.35,
+      roughness: 0.10,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      envMapIntensity: 1.8,
+    });
+    const flapMesh = new THREE.Mesh(flapGeo, flapMat);
+    flapMesh.position.set(0, 0.05, 0.22);
+    envGroup.add(flapMesh);
 
-    // Interactive pointer / touch parallax
-    let targetX = 0, targetY = 0, curX = 0, curY = 0;
-    window.addEventListener("pointermove", e => {
-      targetX = (e.clientX / window.innerWidth - 0.5) * 2;
-      targetY = (e.clientY / window.innerHeight - 0.5) * 2;
+    // Chrome Metallic Rim Accent Bar at bottom of envelope
+    const barGeo = new THREE.ExtrudeGeometry(roundedRectShape(1.5, 0.14, 0.07), {
+      depth: 0.05, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.02, bevelSegments: 4,
+    });
+    barGeo.center();
+    const chromeMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe2e8f0, metalness: 0.96, roughness: 0.08, clearcoat: 1.0, envMapIntensity: 1.9,
+    });
+    const barMesh = new THREE.Mesh(barGeo, chromeMat);
+    barMesh.position.set(0, -0.48, 0.28);
+    envGroup.add(barMesh);
+
+    // Floating Glossy 3D Notification Pill (top-right of envelope)
+    const notifGeo = new THREE.SphereGeometry(0.32, 32, 32);
+    const notifMat = new THREE.MeshPhysicalMaterial({
+      color: 0x34d399, emissive: 0x10b981, emissiveIntensity: 0.65,
+      metalness: 0.25, roughness: 0.08, clearcoat: 1.0, envMapIntensity: 1.6,
+    });
+    const notifMesh = new THREE.Mesh(notifGeo, notifMat);
+    notifMesh.position.set(1.26, 0.86, 0.38);
+    envGroup.add(notifMesh);
+
+    // ---- OBJECT 2: Floating 3D Glossy Privacy Shield (Left Side) ----
+    const shieldShape = new THREE.Shape();
+    shieldShape.moveTo(0, 0.68);
+    shieldShape.lineTo(0.54, 0.46);
+    shieldShape.lineTo(0.48, -0.10);
+    shieldShape.quadraticCurveTo(0.42, -0.52, 0, -0.72);
+    shieldShape.quadraticCurveTo(-0.42, -0.52, -0.48, -0.10);
+    shieldShape.lineTo(-0.54, 0.46);
+    shieldShape.closePath();
+    const shieldGeo = new THREE.ExtrudeGeometry(shieldShape, {
+      depth: 0.16, bevelEnabled: true, bevelThickness: 0.07, bevelSize: 0.06, bevelSegments: 6,
+    });
+    shieldGeo.center();
+    const shieldMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0ea5e9, emissive: 0x0369a1, emissiveIntensity: 0.35,
+      metalness: 0.45, roughness: 0.10, clearcoat: 1.0, clearcoatRoughness: 0.05, envMapIntensity: 1.8,
+    });
+    const shieldMesh = new THREE.Mesh(shieldGeo, shieldMat);
+    shieldMesh.position.set(-2.55, 0.12, -0.55);
+    shieldMesh.rotation.set(0.1, 0.42, -0.08);
+    heroGroup.add(shieldMesh);
+
+    // ---- OBJECT 3: Iridescent Liquid-Glass 3D Blob Orb (Right Side — Dribbble Style!) ----
+    const orbGeo = new THREE.SphereGeometry(0.68, 48, 48);
+    const orbBase = new Float32Array(orbGeo.attributes.position.array);
+    const orbMat = new THREE.MeshPhysicalMaterial({
+      color: 0x8b5cf6,
+      emissive: 0x4c1d95,
+      emissiveIntensity: 0.28,
+      metalness: 0.3,
+      roughness: 0.06,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.03,
+      iridescence: 1.0,
+      iridescenceIOR: 1.45,
+      iridescenceThicknessRange: [120, 520],
+      envMapIntensity: 2.0,
+    });
+    const orbMesh = new THREE.Mesh(orbGeo, orbMat);
+    orbMesh.position.set(2.55, -0.05, -0.65);
+    heroGroup.add(orbMesh);
+
+    // Interactive Drag-to-Rotate + Smooth Spring Return
+    let dragging = false, lastX = 0, lastY = 0;
+    let targetRotY = 0, targetRotX = 0.08, curRotY = 0, curRotX = 0.08;
+    let bounceAmt = 0;
+
+    pulse3DMail = () => { bounceAmt = 1.0; };
+
+    wrap.addEventListener("pointerdown", e => {
+      dragging = true; lastX = e.clientX; lastY = e.clientY;
     }, { passive: true });
+    window.addEventListener("pointermove", e => {
+      if (!dragging) return;
+      targetRotY += (e.clientX - lastX) * 0.012;
+      targetRotX = Math.max(-0.55, Math.min(0.55, targetRotX + (e.clientY - lastY) * 0.009));
+      lastX = e.clientX; lastY = e.clientY;
+    }, { passive: true });
+    window.addEventListener("pointerup", () => { dragging = false; }, { passive: true });
 
     function resize() {
-      const w = window.innerWidth, h = window.innerHeight;
+      const w = wrap.clientWidth || 360, h = wrap.clientHeight || 220;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
-      group.position.y = w < 600 ? 0.55 : 0.2;
-      const sc = w < 600 ? 0.78 : 1.0;
-      group.scale.set(sc, sc, sc);
+      const compact = w < 520;
+      heroGroup.scale.setScalar(compact ? 0.78 : 0.96);
+      shieldMesh.position.x = compact ? -2.05 : -2.65;
+      orbMesh.position.x = compact ? 2.05 : 2.65;
     }
     window.addEventListener("resize", resize, { passive: true });
     resize();
@@ -1284,47 +1378,40 @@ HTML_PAGE = r"""<!DOCTYPE html>
       if (document.hidden) return;
       const t = clock.getElapsedTime();
 
-      // Smooth damped camera orbit
-      curX += (targetX - curX) * 0.04;
-      curY += (targetY - curY) * 0.04;
-      camera.position.x = curX * 1.15;
-      camera.position.y = 0.4 - curY * 0.65;
-      camera.lookAt(0, 0, 0);
-
-      // Sculpture rotation & breathing
-      knotMesh.rotation.x = t * 0.24;
-      knotMesh.rotation.y = t * 0.34;
-      cageMesh.rotation.x = -t * 0.09;
-      cageMesh.rotation.y = -t * 0.14;
-
-      // Dynamic moving studio lights for realistic moving specular highlights
-      keyLight.position.x = Math.cos(t * 0.5) * 6.5;
-      keyLight.position.y = Math.sin(t * 0.4) * 4.5 + 1.5;
-      rimLight.position.x = Math.sin(t * 0.45) * -6.5;
-      rimLight.position.z = Math.cos(t * 0.45) * 5.5 + 2.0;
-
-      // Orbiting metallic shards
-      for (let i = 0; i < shards.length; i++) {
-        const s = shards[i], u = s.userData;
-        const a = u.angle + t * u.speed;
-        s.position.set(
-          Math.cos(a) * u.radius,
-          u.yBase + Math.sin(t * 1.1 + i) * 0.35,
-          Math.sin(a) * u.radius - 1.2
-        );
-        s.rotation.x = t * u.spin;
-        s.rotation.y = t * u.spin * 0.8;
+      if (!dragging) {
+        // Gentle spring back toward showcase angle
+        targetRotY += (Math.sin(t * 0.55) * 0.24 - targetRotY) * 0.03;
+        targetRotX += (0.08 + Math.cos(t * 0.45) * 0.06 - targetRotX) * 0.03;
       }
+      curRotY += (targetRotY - curRotY) * 0.1;
+      curRotX += (targetRotX - curRotX) * 0.1;
 
-      // Live 3D ocean-wave displacement on terrain
-      const pos = planeGeo.attributes.position;
+      // New-mail celebratory 3D bounce
+      if (bounceAmt > 0.005) bounceAmt *= 0.92; else bounceAmt = 0;
+      const popScale = 1 + Math.sin(bounceAmt * Math.PI) * 0.14;
+
+      envGroup.rotation.y = curRotY;
+      envGroup.rotation.x = curRotX;
+      envGroup.position.y = Math.sin(t * 1.4) * 0.11 + bounceAmt * 0.25;
+      envGroup.scale.setScalar(popScale);
+
+      notifMesh.position.y = 0.86 + Math.sin(t * 2.4) * 0.07;
+      notifMesh.scale.setScalar(1 + Math.sin(t * 2.8) * 0.06 + bounceAmt * 0.25);
+
+      shieldMesh.position.y = 0.12 + Math.sin(t * 1.2 + 1.2) * 0.15;
+      shieldMesh.rotation.y = 0.42 + Math.sin(t * 0.9) * 0.22;
+
+      // Smooth organic liquid morph on the iridescent glass orb
+      const pos = orbGeo.attributes.position;
       for (let i = 0; i < pos.count; i++) {
-        const px = pos.getX(i), py = pos.getY(i);
-        const wave = Math.sin(px * 0.35 + t * 1.1) * 0.45 + Math.cos(py * 0.45 + t * 0.85) * 0.38;
-        pos.setZ(i, baseZ[i] + wave);
+        const bx = orbBase[i * 3], by = orbBase[i * 3 + 1], bz = orbBase[i * 3 + 2];
+        const disp = 1 + 0.09 * Math.sin(bx * 3.1 + t * 1.4) * Math.cos(by * 3.1 + t * 1.1) * Math.sin(bz * 2.7 + t * 0.9);
+        pos.setXYZ(i, bx * disp, by * disp, bz * disp);
       }
       pos.needsUpdate = true;
-      planeGeo.computeVertexNormals();
+      orbGeo.computeVertexNormals();
+      orbMesh.position.y = -0.05 + Math.cos(t * 1.15) * 0.14;
+      orbMesh.rotation.y = t * 0.35;
 
       renderer.render(scene, camera);
     }
@@ -1332,18 +1419,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
   }
   boot();
 })();
-
-/* Subtle 3D tilt on Hero Card (desktop hover) */
-const hero3d = document.getElementById("heroCard3d");
-if (hero3d && window.matchMedia("(pointer: fine)").matches) {
-  hero3d.addEventListener("mousemove", e => {
-    const r = hero3d.getBoundingClientRect();
-    const rx = ((e.clientY - r.top) / r.height - 0.5) * -6;
-    const ry = ((e.clientX - r.left) / r.width - 0.5) * 6;
-    hero3d.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
-  });
-  hero3d.addEventListener("mouseleave", () => { hero3d.style.transform = ""; });
-}
 
 /* ====== App State & Zero-Blink Inbox Engine ====== */
 const GOOGLE_CLIENT_ID = "__GOOGLE_CLIENT_ID__";
@@ -1502,6 +1577,7 @@ function pickAlias(a) {
 function copyActive() {
   if (!S.activeAlias) return;
   copyStr(S.activeAlias, "Email Copied!");
+  pulse3DMail();
   const st = document.getElementById("emailStage");
   const lb = document.getElementById("copyLbl");
   st.classList.add("flash"); lb.textContent = "Copied ✓";
@@ -1529,6 +1605,7 @@ async function createAlias(isCustom, btn) {
   S.user = data.user;
   S.activeAlias = data.alias;
   S.lastScopeKey = "";
+  pulse3DMail();
   if (isCustom) {
     document.getElementById("customPrefix").value = "";
     document.getElementById("customBar").classList.remove("open");
@@ -1567,12 +1644,10 @@ function buildMailRowHtml(m, animateNew) {
     </div>`;
 }
 
-function renderEmpty3D() {
+function renderEmpty() {
   return `
     <div class="empty">
-      <div style="display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);color:#6ee7b7;font-size:12px;font-weight:800;margin-bottom:14px;">
-        <span class="live-dot"></span> Listening on __DOMAIN__
-      </div>
+      <div class="empty-pill"><span class="live-dot"></span> Listening on __DOMAIN__</div>
       <h3>Waiting for incoming emails...</h3>
       <p>${S.mode === "single"
         ? `<strong>${esc(S.activeAlias)}</strong> pe OTP ya email aate hi bina blink hue smoothly aa jaayega.`
@@ -1586,11 +1661,7 @@ async function fetchInbox(manual) {
   const btn = document.getElementById("refBtn");
   if (manual) btn.textContent = "Syncing...";
   try {
-    const q = new URLSearchParams({
-      mode: S.mode,
-      alias: S.activeAlias,
-      sync: manual ? "1" : "0",
-    });
+    const q = new URLSearchParams({ mode: S.mode, alias: S.activeAlias, sync: manual ? "1" : "0" });
     const res = await fetch("/api/inbox?" + q.toString(), { credentials: "include", cache: "no-store" });
     const data = await res.json();
     if (!data.ok) return;
@@ -1607,14 +1678,13 @@ async function fetchInbox(manual) {
 
     if (!msgs.length) {
       if (scopeChanged || S.renderedUids.length > 0 || !body.querySelector(".empty")) {
-        body.innerHTML = renderEmpty3D();
+        body.innerHTML = renderEmpty();
       }
       S.renderedUids = [];
       S.lastScopeKey = scopeKey;
       return;
     }
 
-    // If scope changed or previously empty -> render once cleanly (no blink on future polls!)
     if (scopeChanged || S.renderedUids.length === 0) {
       body.innerHTML = msgs.map(m => buildMailRowHtml(m, false)).join("");
       S.renderedUids = newUids;
@@ -1622,18 +1692,14 @@ async function fetchInbox(manual) {
       return;
     }
 
-    // Same scope -> ZERO BLINK incremental diffing!
     const existingSet = new Set(S.renderedUids);
     const arrived = msgs.filter(m => !existingSet.has(m.uid));
-
     if (arrived.length > 0) {
-      // Smoothly prepend ONLY brand-new emails at the top without touching existing cards!
-      const fragHtml = arrived.map(m => buildMailRowHtml(m, true)).join("");
-      body.insertAdjacentHTML("afterbegin", fragHtml);
+      body.insertAdjacentHTML("afterbegin", arrived.map(m => buildMailRowHtml(m, true)).join(""));
+      pulse3DMail();
       toast(arrived[0].otp ? `New OTP: ${arrived[0].otp}` : "New Email Arrived!");
     }
 
-    // Quietly update only relative timestamps in-place (zero DOM flicker)
     msgs.forEach(m => {
       const tEl = body.querySelector(`[data-time-uid="${CSS.escape(m.uid)}"]`);
       if (tEl && tEl.textContent !== m.time_label) tEl.textContent = m.time_label;
