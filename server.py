@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-SR King Temp Mail (Hostless.cloud + Cloudflare Catch-All Edition)
+SR King Temp Mail — Live 3D Pro Edition (Hostless.cloud + Cloudflare Catch-All)
 - Zero external Python dependencies (Python 3.11 stdlib only)
-- Sub-20ms API latency via background incremental IMAP sync + RAM cache + SQLite WAL
-- Continue with Google (Google Identity Services JWT verification + HMAC-SHA256 HttpOnly cookies)
-- Stealth Admin Panel (visible ONLY to ADMIN_EMAIL — zero /admin URL)
-- Per-user whitelist, editable daily quota (IST reset), and strict inbox isolation
+- Persistent keep-alive IMAP worker (2s incremental sync across INBOX + Gmail Spam)
+- Sub-10ms RAM-cached API responses + Zero-blink smart DOM diffing
+- Continue with Google (FedCM + COOP + HMAC-SHA256 HttpOnly cookies)
+- Stealth Admin Panel (visible ONLY to srking5306@gmail.com)
+- Live 60fps 3D Orbital Canvas + 3D Perspective Glass UI
 """
 
 import base64
@@ -49,8 +50,10 @@ EXCLUDED_EMAILS = {
     for e in os.environ.get("EXCLUDED_EMAILS", f"support@{DOMAIN}").split(",")
     if e.strip()
 }
-IMAP_POLL_SECONDS = max(3, int(os.environ.get("IMAP_POLL_SECONDS", "5")))
+IMAP_POLL_SECONDS = max(2, int(os.environ.get("IMAP_POLL_SECONDS", "2")))
 RETENTION_HOURS = max(1, int(os.environ.get("RETENTION_HOURS", "24")))
+
+
 def _pick_writable_dir() -> str:
     candidates = [
         os.environ.get("DATA_DIR", "").strip(),
@@ -70,6 +73,7 @@ def _pick_writable_dir() -> str:
             continue
     return ""
 
+
 DATA_DIR = _pick_writable_dir()
 DB_PATH = os.path.join(DATA_DIR, "tempmail.db") if DATA_DIR else ":memory:"
 SECRET_FILE = os.path.join(DATA_DIR, ".session_secret") if DATA_DIR else ""
@@ -77,8 +81,8 @@ SHARED_MEM_CONN = None
 
 IMAP_HOST = "imap.gmail.com"
 IMAP_PORT = 993
-IMAP_TIMEOUT = 12
-INITIAL_SCAN_LIMIT = 50
+IMAP_TIMEOUT = 10
+INITIAL_SCAN_LIMIT = 40
 IST_TZ = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 
 ADJECTIVES = [
@@ -92,7 +96,6 @@ NOUNS = [
     "star", "grid", "vault", "pass", "sync", "ping", "dash", "flow",
 ]
 
-# Global thread-safe RAM cache for <10ms inbox reads
 CACHE_LOCK = threading.RLock()
 MESSAGES_BY_UID: dict = {}
 UIDS_BY_RECIPIENT: dict = {}
@@ -147,15 +150,18 @@ def sanitize_prefix(raw: str) -> str:
 
 
 # ============================================================
-# SQLite Storage (WAL mode for concurrent fast reads)
+# SQLite Storage (WAL + Read-Only Safe Fallback)
 # ============================================================
 class _NoCloseConn:
     def __init__(self, inner):
         self._inner = inner
+
     def close(self):
         pass
+
     def __getattr__(self, name):
         return getattr(self._inner, name)
+
 
 def get_db() -> sqlite3.Connection:
     global SHARED_MEM_CONN
@@ -212,7 +218,6 @@ def init_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_messages_recip ON messages(recipient, timestamp DESC);
         """)
         now = int(time.time())
-        # Ensure Admin user always exists and is enabled with unlimited (0) quota
         conn.execute(
             """
             INSERT INTO users (email, name, enabled, daily_limit, created_at, last_login)
@@ -237,20 +242,16 @@ def warm_ram_cache_from_db() -> None:
     with CACHE_LOCK:
         MESSAGES_BY_UID.clear()
         UIDS_BY_RECIPIENT.clear()
-        max_uid = 0
         for r in rows:
             m = dict(r)
             uid_str = m["uid"]
-            if uid_str.isdigit():
-                max_uid = max(max_uid, int(uid_str))
             MESSAGES_BY_UID[uid_str] = m
             UIDS_BY_RECIPIENT.setdefault(m["recipient"], []).append(uid_str)
-        SYNC_STATE["last_uid"] = max_uid
         SYNC_STATE["cached_count"] = len(MESSAGES_BY_UID)
 
 
 # ============================================================
-# Session Signing (HMAC-SHA256 — 0.05ms verify, zero network)
+# Session Signing & Google Token Verification
 # ============================================================
 def create_session_token(user_email: str) -> str:
     exp = int(time.time()) + 30 * 86400
@@ -283,7 +284,7 @@ def verify_google_id_token(id_token: str) -> tuple:
     if not id_token or len(id_token) < 40:
         return False, "Invalid Google token.", None
     url = "https://oauth2.googleapis.com/tokeninfo?id_token=" + urllib.parse.quote(id_token)
-    req = urllib.request.Request(url, headers={"User-Agent": "SRKingTempMail/1.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "SRKingTempMail/2.0"})
     try:
         with urllib.request.urlopen(req, timeout=8) as resp:
             info = json.loads(resp.read().decode("utf-8"))
@@ -448,120 +449,132 @@ def store_message_in_cache_and_db(m: dict) -> None:
 
 
 # ============================================================
-# Background Incremental IMAP Sync Worker (Zero User Latency)
+# Persistent Keep-Alive IMAP Worker (2s Fast Sync, Zero Re-Login)
 # ============================================================
-def sync_imap_once() -> None:
-    if not GMAIL_USER or not GMAIL_APP_PASSWORD:
-        SYNC_STATE["configured"] = False
-        SYNC_STATE["connected"] = False
-        SYNC_STATE["last_error"] = "GMAIL_USER / GMAIL_APP_PASSWORD not set"
+def _scan_folder(conn: imaplib.IMAP4_SSL, folder_name: str, uid_prefix: str, folder_uids: dict, now: int) -> None:
+    sel_typ, _ = conn.select(folder_name, readonly=True)
+    if sel_typ != "OK":
         return
 
-    SYNC_STATE["configured"] = True
-    old_timeout = socket.getdefaulttimeout()
-    socket.setdefaulttimeout(IMAP_TIMEOUT)
-    conn = None
-    try:
-        conn = imaplib.IMAP4_SSL(IMAP_HOST, IMAP_PORT)
-        conn.login(GMAIL_USER, GMAIL_APP_PASSWORD)
-        folder_uids = SYNC_STATE.setdefault("last_uid_by_folder", {})
-        now = int(time.time())
+    last_uid = int(folder_uids.get(uid_prefix, 0))
+    if last_uid > 0:
+        typ, data = conn.uid("search", None, f"UID {last_uid + 1}:*")
+    else:
+        typ, data = conn.uid("search", None, "ALL")
 
-        # Scan BOTH INBOX and Gmail Spam folder so forwarded OTPs are NEVER missed!
-        for folder_name, uid_prefix in (("INBOX", "in"), ('"[Gmail]/Spam"', "sp")):
-            sel_typ, _ = conn.select(folder_name, readonly=True)
-            if sel_typ != "OK":
-                continue
+    if typ != "OK" or not data or not data[0]:
+        return
 
-            last_uid = int(folder_uids.get(uid_prefix, 0))
-            if last_uid > 0:
-                typ, data = conn.uid("search", None, f"UID {last_uid + 1}:*")
-            else:
-                typ, data = conn.uid("search", None, "ALL")
+    uids = data[0].split()
+    if last_uid == 0:
+        uids = uids[-INITIAL_SCAN_LIMIT:]
+    else:
+        uids = [u for u in uids if u.isdigit() and int(u) > last_uid]
 
-            if typ != "OK" or not data or not data[0]:
-                continue
+    for uid_b in uids:
+        uid_str = uid_b.decode("ascii", errors="ignore")
+        if uid_str.isdigit():
+            last_uid = max(last_uid, int(uid_str))
+        ftyp, msg_data = conn.uid("fetch", uid_b, "(BODY.PEEK[])")
+        if ftyp != "OK" or not msg_data:
+            continue
+        raw_email = None
+        for item in msg_data:
+            if isinstance(item, tuple) and len(item) >= 2:
+                raw_email = item[1]
+                break
+        if not raw_email:
+            continue
 
-            uids = data[0].split()
-            if last_uid == 0:
-                uids = uids[-INITIAL_SCAN_LIMIT:]
-            else:
-                uids = [u for u in uids if u.isdigit() and int(u) > last_uid]
+        msg = email.message_from_bytes(raw_email)
+        recips = extract_all_recipients(msg)
+        domain_recips = [
+            r for r in recips
+            if r.endswith("@" + DOMAIN) and r not in EXCLUDED_EMAILS
+        ]
+        if not domain_recips:
+            continue
 
-            for uid_b in uids:
-                uid_str = uid_b.decode("ascii", errors="ignore")
-                if uid_str.isdigit():
-                    last_uid = max(last_uid, int(uid_str))
-                ftyp, msg_data = conn.uid("fetch", uid_b, "(BODY.PEEK[])")
-                if ftyp != "OK" or not msg_data:
-                    continue
-                raw_email = None
-                for item in msg_data:
-                    if isinstance(item, tuple) and len(item) >= 2:
-                        raw_email = item[1]
-                        break
-                if not raw_email:
-                    continue
+        sender_name, sender_email = parse_sender(msg.get("From", ""))
+        subject = decode_mime_header(msg.get("Subject", "")) or "(No Subject)"
+        try:
+            ts = int(email.utils.parsedate_to_datetime(msg.get("Date", "")).timestamp())
+        except Exception:
+            ts = now
+        plain_text, html_body = extract_bodies(msg)
+        otp = extract_otp(subject, plain_text)
+        snippet = re.sub(r"\s+", " ", plain_text).strip()[:140] or "Open message to view"
 
-                msg = email.message_from_bytes(raw_email)
-                recips = extract_all_recipients(msg)
-                # Strictly ignore excluded permanent addresses like support@srkings.in
-                domain_recips = [
-                    r for r in recips
-                    if r.endswith("@" + DOMAIN) and r not in EXCLUDED_EMAILS
-                ]
-                if not domain_recips:
-                    continue
+        for r_addr in domain_recips:
+            uid_key = f"{uid_prefix}:{uid_str}" if len(domain_recips) == 1 else f"{uid_prefix}:{uid_str}:{r_addr}"
+            record = {
+                "uid": uid_key,
+                "recipient": r_addr,
+                "from_name": sender_name,
+                "from_email": sender_email,
+                "subject": subject[:200],
+                "snippet": snippet,
+                "plain_text": plain_text,
+                "html_body": html_body,
+                "otp": otp,
+                "timestamp": ts,
+                "synced_at": now,
+            }
+            store_message_in_cache_and_db(record)
 
-                sender_name, sender_email = parse_sender(msg.get("From", ""))
-                subject = decode_mime_header(msg.get("Subject", "")) or "(No Subject)"
-                try:
-                    ts = int(email.utils.parsedate_to_datetime(msg.get("Date", "")).timestamp())
-                except Exception:
-                    ts = now
-                plain_text, html_body = extract_bodies(msg)
-                otp = extract_otp(subject, plain_text)
-                snippet = re.sub(r"\s+", " ", plain_text).strip()[:140] or "Open message to view"
-
-                for r_addr in domain_recips:
-                    uid_key = f"{uid_prefix}:{uid_str}" if len(domain_recips) == 1 else f"{uid_prefix}:{uid_str}:{r_addr}"
-                    record = {
-                        "uid": uid_key,
-                        "recipient": r_addr,
-                        "from_name": sender_name,
-                        "from_email": sender_email,
-                        "subject": subject[:200],
-                        "snippet": snippet,
-                        "plain_text": plain_text,
-                        "html_body": html_body,
-                        "otp": otp,
-                        "timestamp": ts,
-                        "synced_at": now,
-                    }
-                    store_message_in_cache_and_db(record)
-
-            folder_uids[uid_prefix] = last_uid
-
-        conn.logout()
-        SYNC_STATE["last_uid"] = int(folder_uids.get("in", 0))
-        SYNC_STATE["connected"] = True
-        SYNC_STATE["last_sync_ts"] = int(time.time())
-        SYNC_STATE["last_error"] = ""
-    except Exception as e:
-        SYNC_STATE["connected"] = False
-        SYNC_STATE["last_error"] = str(e)[:180]
-    finally:
-        socket.setdefaulttimeout(old_timeout)
-        if conn is not None:
-            try:
-                conn.shutdown()
-            except Exception:
-                pass
+    folder_uids[uid_prefix] = last_uid
 
 
 def imap_worker_loop() -> None:
+    conn = None
+    cycle = 0
     while True:
-        sync_imap_once()
+        if not GMAIL_USER or not GMAIL_APP_PASSWORD:
+            SYNC_STATE["configured"] = False
+            SYNC_STATE["connected"] = False
+            SYNC_STATE["last_error"] = "GMAIL_USER / GMAIL_APP_PASSWORD not set"
+            SYNC_WAKE_EVENT.wait(timeout=10)
+            SYNC_WAKE_EVENT.clear()
+            continue
+
+        SYNC_STATE["configured"] = True
+        old_timeout = socket.getdefaulttimeout()
+        socket.setdefaulttimeout(IMAP_TIMEOUT)
+        try:
+            if conn is None:
+                conn = imaplib.IMAP4_SSL(IMAP_HOST, IMAP_PORT)
+                conn.login(GMAIL_USER, GMAIL_APP_PASSWORD)
+            else:
+                conn.noop()
+
+            folder_uids = SYNC_STATE.setdefault("last_uid_by_folder", {})
+            now = int(time.time())
+            _scan_folder(conn, "INBOX", "in", folder_uids, now)
+            # Scan Spam every 2nd cycle (every ~4s) to keep INBOX ultra snappy
+            if cycle % 2 == 0:
+                _scan_folder(conn, '"[Gmail]/Spam"', "sp", folder_uids, now)
+            cycle += 1
+
+            SYNC_STATE["last_uid"] = int(folder_uids.get("in", 0))
+            SYNC_STATE["connected"] = True
+            SYNC_STATE["last_sync_ts"] = now
+            SYNC_STATE["last_error"] = ""
+        except Exception as e:
+            SYNC_STATE["connected"] = False
+            SYNC_STATE["last_error"] = str(e)[:180]
+            if conn is not None:
+                try:
+                    conn.logout()
+                except Exception:
+                    pass
+                try:
+                    conn.shutdown()
+                except Exception:
+                    pass
+                conn = None
+        finally:
+            socket.setdefaulttimeout(old_timeout)
+
         SYNC_WAKE_EVENT.wait(timeout=IMAP_POLL_SECONDS)
         SYNC_WAKE_EVENT.clear()
 
@@ -634,7 +647,6 @@ def create_user_alias(user_email: str, custom_prefix: str = "") -> tuple:
             conn.close()
             if custom_prefix:
                 return False, "Ye custom naam pehle se kisi aur ke paas hai, dusra try karo.", None
-            # Retry with fresh random
             alias = f"{generate_random_prefix()}{secrets.randbelow(90)+10}@{DOMAIN}".lower()
             conn = get_db()
         conn.execute(
@@ -647,7 +659,7 @@ def create_user_alias(user_email: str, custom_prefix: str = "") -> tuple:
 
 
 # ============================================================
-# Modern, 60fps Animated Temp Mail + Gmail + Stealth Admin UI
+# Live 3D Animated Premium UI (Zero-Blink Smart DOM Diffing)
 # ============================================================
 HTML_PAGE = r"""<!DOCTYPE html>
 <html lang="en">
@@ -658,11 +670,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
   :root {
-    --bg: #060913;
-    --card: rgba(15, 23, 42, 0.78);
-    --solid: #0f172a;
-    --border: rgba(148, 163, 184, 0.14);
-    --glow: rgba(16, 185, 129, 0.45);
+    --bg: #040711;
+    --card: rgba(11, 18, 34, 0.72);
+    --solid: #0b1222;
+    --border: rgba(148, 163, 184, 0.15);
     --text: #f8fafc;
     --muted: #94a3b8;
     --accent: #10b981;
@@ -677,135 +688,157 @@ HTML_PAGE = r"""<!DOCTYPE html>
     background: var(--bg); color: var(--text); min-height: 100vh;
     overflow-x: hidden; line-height: 1.45;
   }
-  .aura {
+
+  /* Live 3D Starfield + Orbital Depth Canvas */
+  #bg3d {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    z-index: 0; pointer-events: none;
+  }
+  .aura-glow {
     position: fixed; inset: 0; pointer-events: none; z-index: 0;
     background:
-      radial-gradient(560px circle at 10% 8%, rgba(16, 185, 129, 0.14), transparent 55%),
-      radial-gradient(500px circle at 92% 14%, rgba(6, 182, 212, 0.12), transparent 55%),
-      radial-gradient(600px circle at 50% 95%, rgba(139, 92, 246, 0.08), transparent 60%);
-    will-change: transform;
-    animation: auraDrift 14s ease-in-out infinite alternate;
+      radial-gradient(620px circle at 12% 10%, rgba(16, 185, 129, 0.13), transparent 55%),
+      radial-gradient(540px circle at 88% 18%, rgba(6, 182, 212, 0.12), transparent 55%),
+      radial-gradient(640px circle at 50% 95%, rgba(139, 92, 246, 0.10), transparent 60%);
   }
-  @keyframes auraDrift {
-    from { transform: translate3d(0, 0, 0) scale(1); }
-    to { transform: translate3d(0, -10px, 0) scale(1.04); }
+
+  .wrap {
+    position: relative; z-index: 1; max-width: 860px; margin: 0 auto;
+    padding: 16px 14px 56px; perspective: 1200px;
   }
-  .wrap { position: relative; z-index: 1; max-width: 860px; margin: 0 auto; padding: 16px 14px 56px; }
 
   /* Header */
   .topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 18px; }
-  .brand { display: flex; align-items: center; gap: 10px; }
-  .logo {
-    width: 40px; height: 40px; border-radius: 12px;
-    background: linear-gradient(135deg, var(--accent), var(--cyan));
+  .brand { display: flex; align-items: center; gap: 11px; }
+  .logo-3d {
+    width: 42px; height: 42px; border-radius: 13px;
+    background: linear-gradient(135deg, #10b981, #06b6d4);
     display: grid; place-items: center; font-weight: 900; font-size: 16px; color: #03150f;
-    box-shadow: 0 8px 24px rgba(16, 185, 129, 0.35);
+    box-shadow: 0 10px 28px rgba(16, 185, 129, 0.4), inset 0 1px 1px rgba(255,255,255,0.5);
+    transform-style: preserve-3d;
+    animation: float3d 5s ease-in-out infinite;
   }
-  .b-title { font-size: 16.5px; font-weight: 800; letter-spacing: -0.02em; }
-  .b-sub { font-size: 11.5px; color: var(--muted); }
-  .nav-right { display: flex; align-items: center; gap: 8px; }
+  @keyframes float3d {
+    0%, 100% { transform: translateY(0px) rotateY(-8deg) rotateX(6deg); }
+    50% { transform: translateY(-4px) rotateY(8deg) rotateX(-6deg); }
+  }
+  .b-title { font-size: 17px; font-weight: 900; letter-spacing: -0.02em; }
+  .b-sub { font-size: 11.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .live-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+    box-shadow: 0 0 10px var(--accent); animation: breathe 2.2s ease-in-out infinite;
+  }
+  @keyframes breathe { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.8); } }
 
+  .nav-right { display: flex; align-items: center; gap: 8px; }
   .btn-admin {
     display: none; align-items: center; gap: 6px;
-    background: linear-gradient(135deg, rgba(139, 92, 246, 0.25), rgba(6, 182, 212, 0.22));
-    border: 1px solid rgba(139, 92, 246, 0.55); color: #e9d5ff;
+    background: linear-gradient(135deg, rgba(139, 92, 246, 0.28), rgba(6, 182, 212, 0.24));
+    border: 1px solid rgba(167, 139, 250, 0.55); color: #ede9fe;
     padding: 7px 13px; border-radius: 999px; font-size: 12.5px; font-weight: 800;
-    cursor: pointer; transition: transform 0.15s, box-shadow 0.2s;
+    cursor: pointer; transition: transform 0.16s, box-shadow 0.2s;
   }
   .btn-admin.show { display: inline-flex; }
-  .btn-admin:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(139, 92, 246, 0.35); }
+  .btn-admin:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(139, 92, 246, 0.35); }
 
   .user-pill {
     display: none; align-items: center; gap: 7px;
-    background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border);
-    padding: 5px 11px 5px 6px; border-radius: 999px; font-size: 12px; font-weight: 600;
-    cursor: pointer;
+    background: rgba(15, 23, 42, 0.82); border: 1px solid var(--border);
+    padding: 5px 11px 5px 6px; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer;
+    backdrop-filter: blur(12px);
   }
   .user-pill.show { display: inline-flex; }
   .user-pill img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; }
-  .user-pill .av-fallback {
-    width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #03150f;
-    display: grid; place-items: center; font-weight: 800; font-size: 11px;
+  .av-fallback {
+    width: 24px; height: 24px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--cyan));
+    color: #03150f; display: grid; place-items: center; font-weight: 900; font-size: 11px;
   }
 
   /* Login & Pending Cards */
   .center-card {
     max-width: 440px; margin: 54px auto 0; text-align: center;
-    background: var(--card); backdrop-filter: blur(18px);
-    border: 1px solid var(--border); border-radius: 24px; padding: 32px 24px;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
-    animation: popUp 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+    background: var(--card); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+    border: 1px solid rgba(16, 185, 129, 0.25); border-radius: 26px; padding: 34px 24px;
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255,255,255,0.08);
+    animation: cardIn 0.32s cubic-bezier(0.16, 1, 0.3, 1);
   }
-  @keyframes popUp { from { opacity: 0; transform: translate3d(0, 14px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
-  .center-card h1 { font-size: 22px; font-weight: 900; margin-bottom: 8px; letter-spacing: -0.02em; }
+  @keyframes cardIn { from { opacity: 0; transform: translate3d(0, 16px, 0) scale(0.98); } to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }
+  .center-card h1 { font-size: 23px; font-weight: 900; margin-bottom: 8px; letter-spacing: -0.02em; }
   .center-card p { font-size: 13.5px; color: var(--muted); margin-bottom: 22px; }
   .g-btn-wrap { display: flex; justify-content: center; min-height: 44px; }
   .badge-lock {
     display: inline-flex; align-items: center; gap: 6px;
     background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45);
-    color: #fde68a; padding: 6px 13px; border-radius: 999px; font-size: 12px; font-weight: 700;
-    margin-bottom: 14px;
+    color: #fde68a; padding: 6px 13px; border-radius: 999px; font-size: 12px; font-weight: 700; margin-bottom: 14px;
   }
 
-  /* Main App */
   .hidden { display: none !important; }
-  .hero {
-    background: var(--card); backdrop-filter: blur(18px);
-    border: 1px solid var(--border); border-radius: 22px; padding: 20px 18px;
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45); margin-bottom: 16px; position: relative; overflow: hidden;
+
+  /* 3D Holographic Hero Card */
+  .hero-shell {
+    position: relative; border-radius: 24px; padding: 1.5px; margin-bottom: 16px;
+    background: linear-gradient(120deg, rgba(16,185,129,0.55), rgba(6,182,212,0.35), rgba(139,92,246,0.45), rgba(16,185,129,0.55));
+    background-size: 260% 260%;
+    animation: holoBorder 8s linear infinite;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 36px rgba(16, 185, 129, 0.12);
+    transform-style: preserve-3d;
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  .hero::before {
-    content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px;
-    background: linear-gradient(90deg, transparent, var(--accent), var(--cyan), transparent);
+  @keyframes holoBorder { 0% { background-position: 0% 50%; } 100% { background-position: 260% 50%; } }
+  .hero {
+    background: rgba(8, 13, 26, 0.92); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+    border-radius: 22.5px; padding: 20px 18px;
   }
   .hero-top {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    font-size: 11.5px; font-weight: 700; color: var(--muted); text-transform: uppercase;
-    letter-spacing: 0.07em; margin-bottom: 10px;
+    font-size: 11.5px; font-weight: 800; color: var(--muted); text-transform: uppercase;
+    letter-spacing: 0.08em; margin-bottom: 11px;
   }
   .quota-pill {
     text-transform: none; letter-spacing: 0;
-    background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.35);
+    background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.38);
     color: #6ee7b7; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
   }
   .email-stage {
     display: flex; align-items: center; gap: 10px;
-    background: rgba(2, 6, 23, 0.78); border: 1px solid rgba(16, 185, 129, 0.32);
-    border-radius: 15px; padding: 12px 14px; transition: border-color 0.2s, box-shadow 0.2s;
+    background: rgba(2, 6, 23, 0.85); border: 1px solid rgba(16, 185, 129, 0.32);
+    border-radius: 16px; padding: 13px 14px;
+    box-shadow: inset 0 2px 12px rgba(0, 0, 0, 0.55);
+    transition: border-color 0.2s, box-shadow 0.2s;
   }
-  .email-stage.flash { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18); }
+  .email-stage.flash { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22), inset 0 2px 12px rgba(0,0,0,0.5); }
   .email-text {
     flex: 1; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: clamp(14px, 3.8vw, 19px); font-weight: 800; color: #ecfdf5;
-    word-break: break-all; transition: opacity 0.16s, transform 0.16s;
+    font-size: clamp(14.5px, 3.9vw, 19.5px); font-weight: 800; color: #ecfdf5;
+    word-break: break-all; transition: opacity 0.15s, transform 0.15s;
   }
-  .email-text.swap { opacity: 0; transform: translate3d(0, -5px, 0); }
+  .email-text.swap { opacity: 0; transform: translate3d(0, -6px, 0); }
 
   .btn-copy {
-    flex-shrink: 0; background: linear-gradient(135deg, var(--accent), #059669);
-    color: #031912; border: none; border-radius: 11px; padding: 10px 15px;
-    font-size: 13.5px; font-weight: 800; cursor: pointer;
-    box-shadow: 0 6px 18px rgba(16, 185, 129, 0.32); transition: transform 0.12s;
+    flex-shrink: 0; background: linear-gradient(135deg, #10b981, #06b6d4);
+    color: #03150f; border: none; border-radius: 12px; padding: 10px 16px;
+    font-size: 13.5px; font-weight: 900; cursor: pointer;
+    box-shadow: 0 8px 22px rgba(16, 185, 129, 0.35); transition: transform 0.12s, filter 0.15s;
   }
-  .btn-copy:active { transform: scale(0.95); }
+  .btn-copy:active { transform: scale(0.94); }
 
-  .actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 12px; }
+  .actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; margin-top: 12px; }
   .btn-sec {
     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    background: rgba(30, 41, 59, 0.72); color: var(--text);
-    border: 1px solid var(--border); border-radius: 12px; padding: 10px;
-    font-size: 13px; font-weight: 700; cursor: pointer; transition: transform 0.12s, background 0.18s;
+    background: rgba(25, 36, 58, 0.72); color: var(--text);
+    border: 1px solid var(--border); border-radius: 13px; padding: 11px 10px;
+    font-size: 13px; font-weight: 700; cursor: pointer; transition: transform 0.12s, background 0.18s, border-color 0.18s;
   }
-  .btn-sec:hover { background: rgba(51, 65, 85, 0.85); }
+  .btn-sec:hover { background: rgba(38, 52, 82, 0.85); border-color: rgba(16, 185, 129, 0.4); }
   .btn-sec:active { transform: scale(0.96); }
   .spin { animation: spinOnce 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
   @keyframes spinOnce { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
   .custom-bar { display: none; margin-top: 12px; gap: 8px; align-items: center; }
-  .custom-bar.open { display: flex; animation: popUp 0.18s ease; }
+  .custom-bar.open { display: flex; animation: cardIn 0.18s ease; }
   .custom-in {
     flex: 1; display: flex; align-items: center;
-    background: rgba(2, 6, 23, 0.85); border: 1px solid var(--border);
+    background: rgba(2, 6, 23, 0.88); border: 1px solid var(--border);
     border-radius: 12px; padding: 0 12px;
   }
   .custom-in input {
@@ -818,126 +851,137 @@ HTML_PAGE = r"""<!DOCTYPE html>
   .chips::-webkit-scrollbar { display: none; }
   .chip {
     flex-shrink: 0; font-size: 12px; font-family: monospace; padding: 5px 11px;
-    border-radius: 999px; background: rgba(15, 23, 42, 0.82); color: var(--muted);
+    border-radius: 999px; background: rgba(15, 23, 42, 0.84); color: var(--muted);
     border: 1px solid var(--border); cursor: pointer; transition: all 0.16s;
   }
-  .chip.active { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.5); font-weight: 700; }
+  .chip.active { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.55); font-weight: 700; }
 
-  /* Inbox */
+  /* Inbox Glass Panel */
   .inbox-card {
-    background: var(--card); backdrop-filter: blur(18px);
-    border: 1px solid var(--border); border-radius: 22px; overflow: hidden;
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
+    background: var(--card); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+    border: 1px solid var(--border); border-radius: 24px; overflow: hidden;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255,255,255,0.06);
   }
   .inbox-head {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
     gap: 10px; padding: 13px 16px; border-bottom: 1px solid var(--border);
-    background: rgba(15, 23, 42, 0.6);
+    background: rgba(10, 17, 32, 0.72);
   }
-  .tabs { display: inline-flex; background: rgba(2, 6, 23, 0.72); border-radius: 10px; padding: 3px; border: 1px solid var(--border); }
+  .tabs { display: inline-flex; background: rgba(2, 6, 23, 0.75); border-radius: 11px; padding: 3px; border: 1px solid var(--border); }
   .tab {
     border: none; background: transparent; color: var(--muted); padding: 6px 12px;
-    border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;
+    border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.15s;
   }
-  .tab.active { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+  .tab.active { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
   .ref-ctrl { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted); }
-  .latency-tag {
-    font-family: monospace; font-size: 11px; color: #6ee7b7;
-    background: rgba(16, 185, 129, 0.12); padding: 3px 8px; border-radius: 6px;
+  .sync-badge {
+    display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700;
+    color: #6ee7b7; background: rgba(16, 185, 129, 0.12); padding: 4px 9px; border-radius: 999px;
   }
   .btn-sm {
-    background: rgba(30, 41, 59, 0.8); border: 1px solid var(--border); color: var(--text);
-    border-radius: 9px; padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+    background: rgba(30, 41, 59, 0.85); border: 1px solid var(--border); color: var(--text);
+    border-radius: 10px; padding: 6px 11px; font-size: 12px; font-weight: 700; cursor: pointer;
+    transition: border-color 0.15s, transform 0.12s;
   }
+  .btn-sm:active { transform: scale(0.95); }
 
-  /* Radar Empty State */
-  .empty { padding: 44px 20px; text-align: center; }
-  .radar { position: relative; width: 72px; height: 72px; margin: 0 auto 14px; display: grid; place-items: center; }
-  .r-ring {
-    position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(16, 185, 129, 0.55);
-    will-change: transform, opacity; animation: rPulse 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  /* 3D Orbital Empty State (Zero-Lag Pure CSS 3D) */
+  .empty { padding: 48px 20px; text-align: center; }
+  .orb-stage {
+    position: relative; width: 92px; height: 92px; margin: 0 auto 16px;
+    perspective: 500px; transform-style: preserve-3d; display: grid; place-items: center;
   }
-  .r-ring:nth-child(2) { animation-delay: 0.75s; }
-  .r-ring:nth-child(3) { animation-delay: 1.5s; }
-  @keyframes rPulse { 0% { transform: scale(0.35); opacity: 0.9; } 100% { transform: scale(1.35); opacity: 0; } }
-  .r-core {
-    width: 34px; height: 34px; border-radius: 50%;
-    background: linear-gradient(135deg, var(--accent), var(--cyan));
-    display: grid; place-items: center; color: #03150f; font-weight: 900; font-size: 16px;
-    box-shadow: 0 0 24px rgba(16, 185, 129, 0.5);
+  .orb-ring {
+    position: absolute; inset: 0; border-radius: 50%;
+    border: 2px solid rgba(16, 185, 129, 0.55);
+    box-shadow: 0 0 18px rgba(16, 185, 129, 0.2);
+    will-change: transform;
   }
-  .empty h3 { font-size: 15.5px; font-weight: 800; margin-bottom: 4px; }
+  .orb-ring.r1 { animation: orbit1 4.2s linear infinite; border-color: rgba(16, 185, 129, 0.65); }
+  .orb-ring.r2 { animation: orbit2 5.4s linear infinite; border-color: rgba(6, 182, 212, 0.55); }
+  .orb-ring.r3 { animation: orbit3 6.8s linear infinite; border-color: rgba(139, 92, 246, 0.45); }
+  @keyframes orbit1 { from { transform: rotateX(68deg) rotateY(15deg) rotateZ(0deg); } to { transform: rotateX(68deg) rotateY(15deg) rotateZ(360deg); } }
+  @keyframes orbit2 { from { transform: rotateX(55deg) rotateY(-45deg) rotateZ(0deg); } to { transform: rotateX(55deg) rotateY(-45deg) rotateZ(-360deg); } }
+  @keyframes orbit3 { from { transform: rotateX(-55deg) rotateY(50deg) rotateZ(0deg); } to { transform: rotateX(-55deg) rotateY(50deg) rotateZ(360deg); } }
+  .orb-core {
+    width: 38px; height: 38px; border-radius: 50%;
+    background: radial-gradient(circle at 30% 30%, #6ee7b7, #10b981 55%, #065f46);
+    display: grid; place-items: center; color: #03150f; font-weight: 900; font-size: 17px;
+    box-shadow: 0 0 28px rgba(16, 185, 129, 0.65);
+  }
+  .empty h3 { font-size: 16px; font-weight: 800; margin-bottom: 5px; }
   .empty p { font-size: 12.5px; color: var(--muted); max-width: 360px; margin: 0 auto; }
 
-  /* Mail Rows */
+  /* Mail Rows (ZERO BLINK: only .mail-new animates once on arrival) */
   .mail-row {
-    display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px;
-    border-bottom: 1px solid var(--border); cursor: pointer; transition: background 0.15s;
-    animation: popUp 0.22s ease both;
+    display: flex; align-items: flex-start; gap: 12px; padding: 15px 16px;
+    border-bottom: 1px solid var(--border); cursor: pointer;
+    transition: background 0.16s, transform 0.16s;
   }
   .mail-row:last-child { border-bottom: none; }
-  .mail-row:hover { background: rgba(30, 41, 59, 0.52); }
+  .mail-row:hover { background: rgba(30, 41, 59, 0.55); }
+  .mail-row.mail-new {
+    animation: slideNew 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+  @keyframes slideNew {
+    0% { opacity: 0; transform: translate3d(0, -14px, 0) scale(0.98); background: rgba(16, 185, 129, 0.16); }
+    100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); background: transparent; }
+  }
   .av {
-    flex-shrink: 0; width: 40px; height: 40px; border-radius: 12px;
+    flex-shrink: 0; width: 42px; height: 42px; border-radius: 13px;
     background: linear-gradient(135deg, rgba(16, 185, 129, 0.25), rgba(6, 182, 212, 0.25));
-    border: 1px solid rgba(16, 185, 129, 0.35); display: grid; place-items: center;
-    font-weight: 800; font-size: 15px; color: #6ee7b7;
+    border: 1px solid rgba(16, 185, 129, 0.4); display: grid; place-items: center;
+    font-weight: 900; font-size: 15px; color: #6ee7b7;
   }
   .m-main { flex: 1; min-width: 0; }
   .m-top { display: flex; justify-content: space-between; gap: 8px; }
-  .m-from { font-size: 13.5px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .m-from { font-size: 14px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .m-time { font-size: 11px; color: var(--muted); white-space: nowrap; }
-  .m-subj { font-size: 13px; font-weight: 600; color: #e2e8f0; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .m-subj { font-size: 13.5px; font-weight: 600; color: #e2e8f0; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .m-snip { font-size: 12px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .m-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+  .m-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .otp-btn {
     background: rgba(16, 185, 129, 0.18); border: 1px solid rgba(16, 185, 129, 0.55);
-    color: #6ee7b7; font-family: monospace; font-size: 12px; font-weight: 800;
-    padding: 3px 10px; border-radius: 8px; cursor: pointer;
+    color: #6ee7b7; font-family: monospace; font-size: 12.5px; font-weight: 800;
+    padding: 4px 11px; border-radius: 9px; cursor: pointer; transition: transform 0.12s, background 0.15s;
   }
-  .to-tag { font-size: 11px; font-family: monospace; color: var(--muted); background: rgba(2, 6, 23, 0.7); padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border); }
+  .otp-btn:active { transform: scale(0.95); }
+  .to-tag { font-size: 11px; font-family: monospace; color: var(--muted); background: rgba(2, 6, 23, 0.72); padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border); }
 
   /* Modals */
   .backdrop {
-    position: fixed; inset: 0; z-index: 50; background: rgba(2, 6, 23, 0.8);
-    backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; padding: 12px;
+    position: fixed; inset: 0; z-index: 50; background: rgba(2, 6, 23, 0.82);
+    backdrop-filter: blur(10px); display: none; align-items: center; justify-content: center; padding: 12px;
   }
   .backdrop.open { display: flex; }
   .modal {
     width: 100%; max-width: 720px; max-height: 90vh; background: var(--solid);
-    border: 1px solid var(--border); border-radius: 22px; overflow: hidden;
-    display: flex; flex-direction: column; box-shadow: 0 25px 70px rgba(0, 0, 0, 0.75);
-    animation: popUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    border: 1px solid rgba(16, 185, 129, 0.22); border-radius: 24px; overflow: hidden;
+    display: flex; flex-direction: column; box-shadow: 0 28px 80px rgba(0, 0, 0, 0.8);
+    animation: cardIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   }
   .m-head {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    padding: 14px 18px; border-bottom: 1px solid var(--border); background: rgba(15, 23, 42, 0.9);
+    padding: 15px 18px; border-bottom: 1px solid var(--border); background: rgba(15, 23, 42, 0.9);
   }
   .m-head h2 { font-size: 15.5px; font-weight: 800; }
   .m-body { padding: 16px 18px; overflow-y: auto; flex: 1; }
   .btn-x { background: rgba(30, 41, 59, 0.9); color: var(--text); border: 1px solid var(--border); width: 32px; height: 32px; border-radius: 10px; cursor: pointer; }
 
-  /* Admin Panel Styles */
-  .add-user-row {
-    display: grid; grid-template-columns: 1fr 110px auto; gap: 8px; margin-bottom: 16px;
-  }
+  /* Admin Panel */
+  .add-user-row { display: grid; grid-template-columns: 1fr 110px auto; gap: 8px; margin-bottom: 16px; }
   @media (max-width: 540px) { .add-user-row { grid-template-columns: 1fr 1fr; } .add-user-row button { grid-column: span 2; } }
   .in-dark {
-    background: #060913; color: var(--text); border: 1px solid var(--border);
+    background: #040711; color: var(--text); border: 1px solid var(--border);
     border-radius: 11px; padding: 10px 12px; font-size: 13.5px; outline: none; width: 100%;
   }
   .in-dark:focus { border-color: var(--accent); }
-  .admin-stats {
-    display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; font-size: 12px;
-  }
-  .stat-pill {
-    background: rgba(2, 6, 23, 0.75); border: 1px solid var(--border);
-    padding: 6px 11px; border-radius: 10px; color: var(--muted);
-  }
+  .admin-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; font-size: 12px; }
+  .stat-pill { background: rgba(2, 6, 23, 0.78); border: 1px solid var(--border); padding: 6px 11px; border-radius: 10px; color: var(--muted); }
   .stat-pill strong { color: var(--text); }
   .u-card {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
-    background: rgba(2, 6, 23, 0.65); border: 1px solid var(--border);
+    background: rgba(2, 6, 23, 0.68); border: 1px solid var(--border);
     border-radius: 14px; padding: 12px 14px; margin-bottom: 10px;
   }
   .u-info { min-width: 180px; flex: 1; }
@@ -948,40 +992,36 @@ HTML_PAGE = r"""<!DOCTYPE html>
     width: 72px; background: #0f172a; color: var(--text); border: 1px solid var(--border);
     border-radius: 9px; padding: 6px 8px; font-size: 12.5px; font-weight: 700; text-align: center;
   }
-  .btn-toggle {
-    border: none; border-radius: 9px; padding: 7px 11px; font-size: 12px; font-weight: 800; cursor: pointer;
-  }
+  .btn-toggle { border: none; border-radius: 9px; padding: 7px 11px; font-size: 12px; font-weight: 800; cursor: pointer; }
   .btn-toggle.on { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.5); }
   .btn-toggle.off { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.45); }
-  .btn-save-u {
-    background: rgba(6, 182, 212, 0.2); color: #67e8f9; border: 1px solid rgba(6, 182, 212, 0.5);
-    border-radius: 9px; padding: 7px 11px; font-size: 12px; font-weight: 800; cursor: pointer;
-  }
+  .btn-save-u { background: rgba(6, 182, 212, 0.2); color: #67e8f9; border: 1px solid rgba(6, 182, 212, 0.5); border-radius: 9px; padding: 7px 11px; font-size: 12px; font-weight: 800; cursor: pointer; }
 
   .reader-frame { width: 100%; height: 420px; border: 1px solid var(--border); border-radius: 14px; background: #fff; }
   .reader-plain {
     white-space: pre-wrap; word-break: break-word; font-family: monospace; font-size: 12.5px;
-    background: #060913; border: 1px solid var(--border); border-radius: 14px; padding: 14px; max-height: 420px; overflow-y: auto;
+    background: #040711; border: 1px solid var(--border); border-radius: 14px; padding: 14px; max-height: 420px; overflow-y: auto;
   }
   .toast {
     position: fixed; bottom: 20px; left: 50%; transform: translate3d(-50%, 16px, 0);
-    background: var(--accent); color: #03150f; font-weight: 800; font-size: 13px;
+    background: linear-gradient(135deg, #10b981, #06b6d4); color: #03150f; font-weight: 900; font-size: 13px;
     padding: 10px 18px; border-radius: 999px; z-index: 99; opacity: 0; pointer-events: none;
-    transition: opacity 0.2s, transform 0.2s;
+    transition: opacity 0.2s, transform 0.2s; box-shadow: 0 12px 30px rgba(16, 185, 129, 0.4);
   }
   .toast.show { opacity: 1; transform: translate3d(-50%, 0, 0); }
-  .toast.err { background: var(--danger); color: #fff; }
+  .toast.err { background: var(--danger); color: #fff; box-shadow: 0 12px 30px rgba(239, 68, 68, 0.4); }
 </style>
 </head>
 <body>
-<div class="aura"></div>
+<canvas id="bg3d"></canvas>
+<div class="aura-glow"></div>
 <div class="wrap">
   <header class="topbar">
     <div class="brand">
-      <div class="logo">SR</div>
+      <div class="logo-3d">SR</div>
       <div>
         <div class="b-title">SR King Temp Mail</div>
-        <div class="b-sub">Ultra-Fast Private Inbox • __DOMAIN__</div>
+        <div class="b-sub"><span class="live-dot"></span> Live 3D Inbox • __DOMAIN__</div>
       </div>
     </div>
     <div class="nav-right">
@@ -993,7 +1033,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
     </div>
   </header>
 
-  <!-- 1. Login View -->
   <section id="loginView" class="center-card hidden">
     <h1>Private Temp Mail</h1>
     <p>Instant <strong>@__DOMAIN__</strong> disposable emails aur auto-OTP inbox. Continue with Google karke apna private inbox kholo.</p>
@@ -1001,7 +1040,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <p id="loginErr" style="color:#fca5a5;margin-top:14px;margin-bottom:0;font-size:12.5px;"></p>
   </section>
 
-  <!-- 2. Pending Permission View -->
   <section id="pendingView" class="center-card hidden">
     <div class="badge-lock">Access Approval Required</div>
     <h1>Permission Pending</h1>
@@ -1010,30 +1048,31 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <div style="margin-top:14px;"><button class="btn-sm" onclick="logout()">Sign Out</button></div>
   </section>
 
-  <!-- 3. Main Temp Mail App -->
   <main id="appView" class="hidden">
-    <section class="hero">
-      <div class="hero-top">
-        <span>Your Active Temp Email</span>
-        <span class="quota-pill" id="quotaBadge">Unlimited</span>
-      </div>
-      <div class="email-stage" id="emailStage">
-        <div class="email-text" id="activeEmail">Tap New Random →</div>
-        <button class="btn-copy" onclick="copyActive()"><span id="copyLbl">Copy</span></button>
-      </div>
-      <div class="actions">
-        <button class="btn-sec" onclick="createAlias(false, this)"><span class="ico">↻</span> New Random</button>
-        <button class="btn-sec" onclick="toggleCustom()"><span>✎</span> Custom Name</button>
-      </div>
-      <div class="custom-bar" id="customBar">
-        <div class="custom-in">
-          <input id="customPrefix" type="text" placeholder="e.g. promo99" onkeydown="if(event.key==='Enter') createAlias(true)" />
-          <span class="custom-dom">@__DOMAIN__</span>
+    <div class="hero-shell" id="heroCard3d">
+      <section class="hero">
+        <div class="hero-top">
+          <span>Your Active Temp Email</span>
+          <span class="quota-pill" id="quotaBadge">Unlimited</span>
         </div>
-        <button class="btn-copy" onclick="createAlias(true)">Create</button>
-      </div>
-      <div class="chips" id="aliasChips"></div>
-    </section>
+        <div class="email-stage" id="emailStage">
+          <div class="email-text" id="activeEmail">Tap New Random →</div>
+          <button class="btn-copy" onclick="copyActive()"><span id="copyLbl">Copy</span></button>
+        </div>
+        <div class="actions">
+          <button class="btn-sec" onclick="createAlias(false, this)"><span class="ico">↻</span> New Random</button>
+          <button class="btn-sec" onclick="toggleCustom()"><span>✎</span> Custom Name</button>
+        </div>
+        <div class="custom-bar" id="customBar">
+          <div class="custom-in">
+            <input id="customPrefix" type="text" placeholder="e.g. promo99" onkeydown="if(event.key==='Enter') createAlias(true)" />
+            <span class="custom-dom">@__DOMAIN__</span>
+          </div>
+          <button class="btn-copy" onclick="createAlias(true)">Create</button>
+        </div>
+        <div class="chips" id="aliasChips"></div>
+      </section>
+    </div>
 
     <section class="inbox-card">
       <div class="inbox-head">
@@ -1042,7 +1081,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <button class="tab" id="tabAll" onclick="setMode('all')">My All Mails</button>
         </div>
         <div class="ref-ctrl">
-          <span class="latency-tag" id="latencyTag">-- ms</span>
+          <span class="sync-badge"><span class="live-dot"></span> Live Sync</span>
           <button class="btn-sm" onclick="fetchInbox(true)" id="refBtn">Refresh</button>
         </div>
       </div>
@@ -1071,7 +1110,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
   </div>
 </div>
 
-<!-- Stealth Admin Panel Modal (Only accessible by Admin Gmail) -->
+<!-- Stealth Admin Panel Modal -->
 <div class="backdrop" id="adminModal" onclick="if(event.target===this) closeModal('adminModal')">
   <div class="modal">
     <div class="m-head">
@@ -1085,7 +1124,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <input id="newLimit" class="in-dark" type="number" min="0" value="5" placeholder="Limit/day" title="0 = Unlimited" />
         <button class="btn-copy" onclick="adminAddUser()">+ Enable User</button>
       </div>
-      <div style="font-size:11.5px;color:var(--muted);margin-bottom:14px;">Tip: Daily Limit me <strong>0</strong> daalne se <strong>Unlimited</strong> ho jaata hai. Baad me kabhi bhi limit edit ya access OFF kar sakte ho.</div>
+      <div style="font-size:11.5px;color:var(--muted);margin-bottom:14px;">Tip: Daily Limit me <strong>0</strong> = <strong>Unlimited</strong>. Baad me kabhi bhi limit edit ya access OFF kar sakte ho.</div>
       <div id="adminUsersList"></div>
     </div>
   </div>
@@ -1094,13 +1133,102 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <div class="toast" id="toast">Done</div>
 
 <script>
+/* ====== 60fps Lightweight Live 3D Particle Sphere Background ====== */
+(function init3DField() {
+  const canvas = document.getElementById("bg3d");
+  const ctx = canvas.getContext("2d");
+  let W = 0, H = 0, dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const N = 46;
+  const pts = [];
+  for (let i = 0; i < N; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    const r = 180 + Math.random() * 260;
+    pts.push({
+      x: r * Math.sin(phi) * Math.cos(theta),
+      y: r * Math.sin(phi) * Math.sin(theta),
+      z: r * Math.cos(phi),
+      c: i % 3 === 0 ? "16,185,129" : (i % 3 === 1 ? "6,182,212" : "139,92,246"),
+      s: 1.4 + Math.random() * 1.8,
+    });
+  }
+  function resize() {
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener("resize", resize, { passive: true });
+  resize();
+
+  let angY = 0, angX = 0.18;
+  function frame() {
+    ctx.clearRect(0, 0, W, H);
+    angY += 0.0022;
+    const cy = Math.cos(angY), sy = Math.sin(angY);
+    const cx = Math.cos(angX), sx = Math.sin(angX);
+    const fov = 520, cx0 = W * 0.5, cy0 = H * 0.42;
+    const proj = [];
+
+    for (let i = 0; i < N; i++) {
+      const p = pts[i];
+      const x1 = p.x * cy - p.z * sy;
+      const z1 = p.z * cy + p.x * sy;
+      const y2 = p.y * cx - z1 * sx;
+      const z2 = z1 * cx + p.y * sx + 480;
+      if (z2 <= 40) continue;
+      const sc = fov / z2;
+      proj.push({ sx: cx0 + x1 * sc, sy: cy0 + y2 * sc, sc, c: p.c, s: p.s });
+    }
+
+    // Subtle 3D constellation links
+    ctx.lineWidth = 0.7;
+    for (let i = 0; i < proj.length; i++) {
+      const a = proj[i];
+      for (let j = i + 1; j < proj.length; j++) {
+        const b = proj[j];
+        const dx = a.sx - b.sx, dy = a.sy - b.sy;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < 14000) {
+          const alpha = (1 - d2 / 14000) * 0.16;
+          ctx.strokeStyle = `rgba(${a.c},${alpha.toFixed(3)})`;
+          ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+        }
+      }
+    }
+    for (let i = 0; i < proj.length; i++) {
+      const a = proj[i];
+      ctx.fillStyle = `rgba(${a.c},${Math.min(0.85, a.sc * 0.75).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(a.sx, a.sy, Math.max(1, a.s * a.sc), 0, Math.PI * 2); ctx.fill();
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+
+/* Subtle 3D tilt on Hero Card (desktop hover) */
+const hero3d = document.getElementById("heroCard3d");
+if (hero3d && window.matchMedia("(pointer: fine)").matches) {
+  hero3d.addEventListener("mousemove", e => {
+    const r = hero3d.getBoundingClientRect();
+    const rx = ((e.clientY - r.top) / r.height - 0.5) * -6;
+    const ry = ((e.clientX - r.left) / r.width - 0.5) * 6;
+    hero3d.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+  });
+  hero3d.addEventListener("mouseleave", () => { hero3d.style.transform = ""; });
+}
+
+/* ====== App State & Zero-Blink Inbox Engine ====== */
 const GOOGLE_CLIENT_ID = "__GOOGLE_CLIENT_ID__";
 let S = {
   user: null,
   activeAlias: "",
   mode: "single",
   messages: [],
+  byUid: {},
+  renderedUids: [],
+  lastScopeKey: "",
   timer: null,
+  inFlight: false,
 };
 
 function esc(s) {
@@ -1120,7 +1248,6 @@ async function copyStr(txt, label = "Copied!") {
   }
   toast(label);
 }
-
 function showView(id) {
   ["loginView", "pendingView", "appView"].forEach(v =>
     document.getElementById(v).classList.toggle("hidden", v !== id)
@@ -1191,15 +1318,11 @@ async function checkMe() {
     return;
   }
   S.user = data.user;
-  // User header pill
-  const pill = document.getElementById("userPill");
-  pill.classList.add("show");
+  document.getElementById("userPill").classList.add("show");
   document.getElementById("userNameLbl").textContent = S.user.name.split(" ")[0];
   document.getElementById("userAvWrap").innerHTML = S.user.picture
     ? `<img src="${esc(S.user.picture)}" alt="" />`
     : `<span class="av-fallback">${esc(S.user.email[0].toUpperCase())}</span>`;
-
-  // Stealth Admin button — ONLY shown if backend confirms is_admin
   document.getElementById("adminNavBtn").classList.toggle("show", !!S.user.is_admin);
 
   if (!S.user.enabled) {
@@ -1217,7 +1340,7 @@ async function checkMe() {
     renderAliasUI();
     fetchInbox(true);
   }
-  if (!S.timer) S.timer = setInterval(() => { if (S.user && S.user.enabled) fetchInbox(false); }, 4000);
+  if (!S.timer) S.timer = setInterval(() => { if (S.user && S.user.enabled) fetchInbox(false); }, 2500);
 }
 
 function updateQuotaUI() {
@@ -1232,8 +1355,10 @@ function updateQuotaUI() {
 
 function renderAliasUI() {
   const el = document.getElementById("activeEmail");
-  el.classList.add("swap");
-  setTimeout(() => { el.textContent = S.activeAlias || "No email yet"; el.classList.remove("swap"); }, 120);
+  if (el.textContent !== S.activeAlias) {
+    el.classList.add("swap");
+    setTimeout(() => { el.textContent = S.activeAlias || "No email yet"; el.classList.remove("swap"); }, 120);
+  }
   document.getElementById("aliasChips").innerHTML = (S.user.aliases || []).map(a =>
     `<button class="chip${a === S.activeAlias ? " active" : ""}" onclick="pickAlias('${esc(a)}')">${esc(a)}</button>`
   ).join("");
@@ -1241,6 +1366,7 @@ function renderAliasUI() {
 
 function pickAlias(a) {
   S.activeAlias = a;
+  S.lastScopeKey = "";
   renderAliasUI();
   fetchInbox(true);
 }
@@ -1266,6 +1392,7 @@ async function createAlias(isCustom, btn) {
   if (isCustom && !prefix) return toast("Koi naam toh likho!", true);
   const res = await fetch("/api/alias", {
     method: "POST",
+    credentials: "include",
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify({ prefix }),
   });
@@ -1273,6 +1400,7 @@ async function createAlias(isCustom, btn) {
   if (!data.ok) return toast(data.error || "Failed", true);
   S.user = data.user;
   S.activeAlias = data.alias;
+  S.lastScopeKey = "";
   if (isCustom) {
     document.getElementById("customPrefix").value = "";
     document.getElementById("customBar").classList.remove("open");
@@ -1285,50 +1413,21 @@ async function createAlias(isCustom, btn) {
 
 function setMode(m) {
   S.mode = m;
+  S.lastScopeKey = "";
   document.getElementById("tabSingle").classList.toggle("active", m === "single");
   document.getElementById("tabAll").classList.toggle("active", m === "all");
   fetchInbox(true);
 }
 
-async function fetchInbox(manual) {
-  const t0 = performance.now();
-  const btn = document.getElementById("refBtn");
-  if (manual) btn.textContent = "...";
-  try {
-    const q = new URLSearchParams({ mode: S.mode, alias: S.activeAlias });
-    const res = await fetch("/api/inbox?" + q.toString());
-    const data = await res.json();
-    const ms = Math.max(1, Math.round(performance.now() - t0));
-    document.getElementById("latencyTag").textContent = `${ms} ms`;
-    if (data.ok) {
-      S.messages = data.messages || [];
-      renderInbox();
-    }
-  } finally {
-    if (manual) btn.textContent = "Refresh";
-  }
-}
-
-function renderInbox() {
-  const body = document.getElementById("inboxBody");
-  if (!S.messages.length) {
-    body.innerHTML = `
-      <div class="empty">
-        <div class="radar"><div class="r-ring"></div><div class="r-ring"></div><div class="r-ring"></div><div class="r-core">✉</div></div>
-        <h3>Waiting for incoming emails...</h3>
-        <p>${S.mode === "single"
-          ? `<strong>${esc(S.activeAlias)}</strong> pe OTP ya email aate hi yahan live dikh jaayega.`
-          : "Aapke banaye hue kisi bhi temp email pe mail aate hi yahan dikh jaayega."}</p>
-      </div>`;
-    return;
-  }
-  body.innerHTML = S.messages.map((m, idx) => `
-    <div class="mail-row" style="animation-delay:${Math.min(idx * 25, 180)}ms" onclick="openReader(${idx})">
+function buildMailRowHtml(m, animateNew) {
+  const cls = animateNew ? "mail-row mail-new" : "mail-row";
+  return `
+    <div class="${cls}" data-uid="${esc(m.uid)}" onclick="openReaderByUid('${esc(m.uid)}')">
       <div class="av">${esc((m.from_name || "?")[0].toUpperCase())}</div>
       <div class="m-main">
         <div class="m-top">
           <div class="m-from">${esc(m.from_name)}</div>
-          <div class="m-time">${esc(m.time_label)}</div>
+          <div class="m-time" data-time-uid="${esc(m.uid)}">${esc(m.time_label)}</div>
         </div>
         <div class="m-subj">${esc(m.subject)}</div>
         <div class="m-snip">${esc(m.snippet)}</div>
@@ -1337,11 +1436,94 @@ function renderInbox() {
           ${S.mode === "all" ? `<span class="to-tag">→ ${esc(m.recipient)}</span>` : ""}
         </div>` : ""}
       </div>
-    </div>`).join("");
+    </div>`;
 }
 
-function openReader(idx) {
-  const m = S.messages[idx];
+function renderEmpty3D() {
+  return `
+    <div class="empty">
+      <div class="orb-stage">
+        <div class="orb-ring r1"></div>
+        <div class="orb-ring r2"></div>
+        <div class="orb-ring r3"></div>
+        <div class="orb-core">✉</div>
+      </div>
+      <h3>Waiting for incoming emails...</h3>
+      <p>${S.mode === "single"
+        ? `<strong>${esc(S.activeAlias)}</strong> pe OTP ya email aate hi bina blink hue smoothly aa jaayega.`
+        : "Aapke banaye hue kisi bhi temp email pe mail aate hi yahan smoothly aa jaayega."}</p>
+    </div>`;
+}
+
+async function fetchInbox(manual) {
+  if (S.inFlight) return;
+  S.inFlight = true;
+  const btn = document.getElementById("refBtn");
+  if (manual) btn.textContent = "Syncing...";
+  try {
+    const q = new URLSearchParams({
+      mode: S.mode,
+      alias: S.activeAlias,
+      sync: manual ? "1" : "0",
+    });
+    const res = await fetch("/api/inbox?" + q.toString(), { credentials: "include", cache: "no-store" });
+    const data = await res.json();
+    if (!data.ok) return;
+
+    const msgs = data.messages || [];
+    const scopeKey = `${S.mode}|${S.activeAlias}`;
+    const body = document.getElementById("inboxBody");
+    S.messages = msgs;
+    S.byUid = {};
+    msgs.forEach(m => { S.byUid[m.uid] = m; });
+
+    const newUids = msgs.map(m => m.uid);
+    const scopeChanged = (scopeKey !== S.lastScopeKey);
+
+    if (!msgs.length) {
+      if (scopeChanged || S.renderedUids.length > 0 || !body.querySelector(".empty")) {
+        body.innerHTML = renderEmpty3D();
+      }
+      S.renderedUids = [];
+      S.lastScopeKey = scopeKey;
+      return;
+    }
+
+    // If scope changed or previously empty -> render once cleanly (no blink on future polls!)
+    if (scopeChanged || S.renderedUids.length === 0) {
+      body.innerHTML = msgs.map(m => buildMailRowHtml(m, false)).join("");
+      S.renderedUids = newUids;
+      S.lastScopeKey = scopeKey;
+      return;
+    }
+
+    // Same scope -> ZERO BLINK incremental diffing!
+    const existingSet = new Set(S.renderedUids);
+    const arrived = msgs.filter(m => !existingSet.has(m.uid));
+
+    if (arrived.length > 0) {
+      // Smoothly prepend ONLY brand-new emails at the top without touching existing cards!
+      const fragHtml = arrived.map(m => buildMailRowHtml(m, true)).join("");
+      body.insertAdjacentHTML("afterbegin", fragHtml);
+      toast(arrived[0].otp ? `New OTP: ${arrived[0].otp}` : "New Email Arrived!");
+    }
+
+    // Quietly update only relative timestamps in-place (zero DOM flicker)
+    msgs.forEach(m => {
+      const tEl = body.querySelector(`[data-time-uid="${CSS.escape(m.uid)}"]`);
+      if (tEl && tEl.textContent !== m.time_label) tEl.textContent = m.time_label;
+    });
+
+    S.renderedUids = newUids;
+    S.lastScopeKey = scopeKey;
+  } finally {
+    S.inFlight = false;
+    if (manual) btn.textContent = "Refresh";
+  }
+}
+
+function openReaderByUid(uid) {
+  const m = S.byUid[uid];
   if (!m) return;
   document.getElementById("rSubj").textContent = m.subject;
   document.getElementById("rMeta").innerHTML = `
@@ -1371,15 +1553,15 @@ async function openAdmin() {
   await loadAdminData();
 }
 async function loadAdminData() {
-  const res = await fetch("/api/admin/users");
+  const res = await fetch("/api/admin/users", { credentials: "include", cache: "no-store" });
   const data = await res.json();
   if (!data.ok) return toast(data.error || "Unauthorized", true);
   const st = data.sync || {};
   document.getElementById("adminStats").innerHTML = `
-    <div class="stat-pill">IMAP: <strong style="color:${st.connected ? '#6ee7b7' : '#fca5a5'}">${st.connected ? 'Live' : (st.last_error || 'Not Connected')}</strong></div>
+    <div class="stat-pill">IMAP: <strong style="color:${st.connected ? '#6ee7b7' : '#fca5a5'}">${st.connected ? 'Live (2s Sync)' : (st.last_error || 'Not Connected')}</strong></div>
     <div class="stat-pill">Cached Mails: <strong>${st.cached_count || 0}</strong></div>
     <div class="stat-pill">Users: <strong>${data.users.length}</strong></div>
-    <button class="btn-sm" onclick="forceSync()">↻ Sync IMAP</button>`;
+    <button class="btn-sm" onclick="forceSync()">↻ Sync Now</button>`;
 
   document.getElementById("adminUsersList").innerHTML = data.users.map(u => {
     const safeId = btoa(u.email).replace(/=/g, "");
@@ -1406,6 +1588,7 @@ async function adminAddUser() {
   if (!email || !email.includes("@")) return toast("Valid Gmail daalo!", true);
   const res = await fetch("/api/admin/users", {
     method: "POST",
+    credentials: "include",
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify({ email, enabled: true, daily_limit: isNaN(limit) ? 5 : Math.max(0, limit) }),
   });
@@ -1421,6 +1604,7 @@ async function adminSaveUser(email, enabled, safeId) {
   const limit = parseInt(limEl ? limEl.value : "5", 10);
   const res = await fetch("/api/admin/users", {
     method: "POST",
+    credentials: "include",
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify({ email, enabled, daily_limit: isNaN(limit) ? 5 : Math.max(0, limit) }),
   });
@@ -1431,14 +1615,14 @@ async function adminSaveUser(email, enabled, safeId) {
 }
 
 async function forceSync() {
-  await fetch("/api/admin/sync", { method: "POST" });
-  toast("IMAP Sync triggered!");
-  setTimeout(loadAdminData, 1200);
+  await fetch("/api/admin/sync", { method: "POST", credentials: "include" });
+  toast("Instant IMAP Sync triggered!");
+  setTimeout(loadAdminData, 800);
 }
 
 function logoutConfirm() { if (confirm(`Sign out ${S.user.email}?`)) logout(); }
 async function logout() {
-  await fetch("/api/auth/logout", { method: "POST" });
+  await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
   location.reload();
 }
 
@@ -1536,6 +1720,8 @@ class TempMailHandler(BaseHTTPRequestHandler):
                 return
 
             qs = parse_qs(parsed.query)
+            if qs.get("sync", ["0"])[0] == "1":
+                SYNC_WAKE_EVENT.set()
             mode = (qs.get("mode", ["single"])[0] or "single").lower()
             requested_alias = (qs.get("alias", [""])[0] or "").strip().lower()
             owned_set = set(prof["aliases"])
@@ -1692,7 +1878,7 @@ def main():
     t = threading.Thread(target=imap_worker_loop, daemon=True)
     t.start()
     server = ThreadingHTTPServer((HOST, PORT), TempMailHandler)
-    print(f"[SRKingMail] Running on http://{HOST}:{PORT}/ | Domain={DOMAIN} | Admin={ADMIN_EMAIL}", flush=True)
+    print(f"[SRKingMail] Live 3D Pro running on http://{HOST}:{PORT}/ | Domain={DOMAIN} | Admin={ADMIN_EMAIL}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
