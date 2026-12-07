@@ -668,6 +668,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
 <title>SR King Temp Mail • __DOMAIN__</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js" defer></script>
 <style>
   :root {
     --bg: #040711;
@@ -1133,76 +1134,203 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <div class="toast" id="toast">Done</div>
 
 <script>
-/* ====== 60fps Lightweight Live 3D Particle Sphere Background ====== */
-(function init3DField() {
-  const canvas = document.getElementById("bg3d");
-  const ctx = canvas.getContext("2d");
-  let W = 0, H = 0, dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const N = 46;
-  const pts = [];
-  for (let i = 0; i < N; i++) {
-    const theta = Math.random() * Math.PI * 2;
-    const phi = Math.acos(2 * Math.random() - 1);
-    const r = 180 + Math.random() * 260;
-    pts.push({
-      x: r * Math.sin(phi) * Math.cos(theta),
-      y: r * Math.sin(phi) * Math.sin(theta),
-      z: r * Math.cos(phi),
-      c: i % 3 === 0 ? "16,185,129" : (i % 3 === 1 ? "6,182,212" : "139,92,246"),
-      s: 1.4 + Math.random() * 1.8,
+/* ====== Real Three.js WebGL PBR 3D Scene (Metallic-Glass Sculpture + 3D Wave Mesh) ====== */
+(function initRealWebGL3D() {
+  function boot() {
+    if (!window.THREE) return setTimeout(boot, 120);
+    const canvas = document.getElementById("bg3d");
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+    } catch (e) {
+      return;
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.25;
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x040711, 0.048);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 0.4, 9.2);
+
+    // Real 3D Studio Lighting (Emerald Key + Cyan Rim + Violet Backlight)
+    scene.add(new THREE.AmbientLight(0x1e293b, 0.9));
+    const keyLight = new THREE.PointLight(0x10b981, 48, 30, 1.5);
+    keyLight.position.set(5.5, 4.5, 6);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.PointLight(0x06b6d4, 42, 30, 1.5);
+    rimLight.position.set(-6, -2.5, 5);
+    scene.add(rimLight);
+
+    const violetLight = new THREE.PointLight(0x8b5cf6, 36, 28, 1.5);
+    violetLight.position.set(0, 5.5, -5);
+    scene.add(violetLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
+    dirLight.position.set(2, 6, 8);
+    scene.add(dirLight);
+
+    // 1. Centerpiece: Realistic Liquid-Chrome PBR 3D Torus Knot Sculpture
+    const group = new THREE.Group();
+    scene.add(group);
+
+    const knotGeo = new THREE.TorusKnotGeometry(1.65, 0.44, 140, 28, 2, 3);
+    const chromeMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0f172a,
+      emissive: 0x042f2e,
+      emissiveIntensity: 0.45,
+      metalness: 0.92,
+      roughness: 0.11,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.06,
+      reflectivity: 1.0,
     });
-  }
-  function resize() {
-    W = window.innerWidth; H = window.innerHeight;
-    canvas.width = W * dpr; canvas.height = H * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
-  window.addEventListener("resize", resize, { passive: true });
-  resize();
+    const knotMesh = new THREE.Mesh(knotGeo, chromeMat);
+    group.add(knotMesh);
 
-  let angY = 0, angX = 0.18;
-  function frame() {
-    ctx.clearRect(0, 0, W, H);
-    angY += 0.0022;
-    const cy = Math.cos(angY), sy = Math.sin(angY);
-    const cx = Math.cos(angX), sx = Math.sin(angX);
-    const fov = 520, cx0 = W * 0.5, cy0 = H * 0.42;
-    const proj = [];
+    // Precision glowing 3D geometric cage around sculpture
+    const cageGeo = new THREE.IcosahedronGeometry(3.15, 1);
+    const cageMat = new THREE.MeshPhysicalMaterial({
+      color: 0x10b981,
+      emissive: 0x06b6d4,
+      emissiveIntensity: 0.55,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.16,
+    });
+    const cageMesh = new THREE.Mesh(cageGeo, cageMat);
+    group.add(cageMesh);
 
-    for (let i = 0; i < N; i++) {
-      const p = pts[i];
-      const x1 = p.x * cy - p.z * sy;
-      const z1 = p.z * cy + p.x * sy;
-      const y2 = p.y * cx - z1 * sx;
-      const z2 = z1 * cx + p.y * sx + 480;
-      if (z2 <= 40) continue;
-      const sc = fov / z2;
-      proj.push({ sx: cx0 + x1 * sc, sy: cy0 + y2 * sc, sc, c: p.c, s: p.s });
+    // Floating 3D metallic-glass prism shards orbiting with real specular reflections
+    const shardGeo = new THREE.OctahedronGeometry(0.24, 0);
+    const shardMat = new THREE.MeshPhysicalMaterial({
+      color: 0x38bdf8,
+      emissive: 0x064e3b,
+      emissiveIntensity: 0.4,
+      metalness: 0.88,
+      roughness: 0.12,
+      clearcoat: 1.0,
+    });
+    const shards = [];
+    for (let i = 0; i < 14; i++) {
+      const m = new THREE.Mesh(shardGeo, shardMat);
+      const angle = (i / 14) * Math.PI * 2;
+      const radius = 3.6 + (i % 3) * 0.9;
+      m.userData = {
+        angle,
+        radius,
+        yBase: ((i % 5) - 2) * 0.85,
+        speed: 0.18 + (i % 4) * 0.06,
+        spin: 0.6 + (i % 3) * 0.4,
+      };
+      const sc = 0.65 + (i % 3) * 0.35;
+      m.scale.set(sc, sc * 1.4, sc);
+      scene.add(m);
+      shards.push(m);
     }
 
-    // Subtle 3D constellation links
-    ctx.lineWidth = 0.7;
-    for (let i = 0; i < proj.length; i++) {
-      const a = proj[i];
-      for (let j = i + 1; j < proj.length; j++) {
-        const b = proj[j];
-        const dx = a.sx - b.sx, dy = a.sy - b.sy;
-        const d2 = dx * dx + dy * dy;
-        if (d2 < 14000) {
-          const alpha = (1 - d2 / 14000) * 0.16;
-          ctx.strokeStyle = `rgba(${a.c},${alpha.toFixed(3)})`;
-          ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
-        }
+    // 2. Realistic 3D Liquid Wave Terrain Floor (dynamic vertex wave + specular)
+    const planeGeo = new THREE.PlaneGeometry(34, 18, 44, 24);
+    const baseZ = new Float32Array(planeGeo.attributes.position.count);
+    for (let i = 0; i < baseZ.length; i++) baseZ[i] = planeGeo.attributes.position.getZ(i);
+    const planeMat = new THREE.MeshPhysicalMaterial({
+      color: 0x06101f,
+      emissive: 0x022c22,
+      emissiveIntensity: 0.25,
+      metalness: 0.85,
+      roughness: 0.24,
+      wireframe: false,
+      flatShading: true,
+    });
+    const terrain = new THREE.Mesh(planeGeo, planeMat);
+    terrain.rotation.x = -Math.PI / 2.35;
+    terrain.position.set(0, -4.1, -3.5);
+    scene.add(terrain);
+
+    // Subtle glowing wireframe overlay on terrain for cyber depth
+    const wireTerrain = new THREE.Mesh(
+      planeGeo,
+      new THREE.MeshBasicMaterial({ color: 0x10b981, wireframe: true, transparent: true, opacity: 0.09 })
+    );
+    wireTerrain.rotation.copy(terrain.rotation);
+    wireTerrain.position.set(0, -4.08, -3.5);
+    scene.add(wireTerrain);
+
+    // Interactive pointer / touch parallax
+    let targetX = 0, targetY = 0, curX = 0, curY = 0;
+    window.addEventListener("pointermove", e => {
+      targetX = (e.clientX / window.innerWidth - 0.5) * 2;
+      targetY = (e.clientY / window.innerHeight - 0.5) * 2;
+    }, { passive: true });
+
+    function resize() {
+      const w = window.innerWidth, h = window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+      group.position.y = w < 600 ? 0.55 : 0.2;
+      const sc = w < 600 ? 0.78 : 1.0;
+      group.scale.set(sc, sc, sc);
+    }
+    window.addEventListener("resize", resize, { passive: true });
+    resize();
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      if (document.hidden) return;
+      const t = clock.getElapsedTime();
+
+      // Smooth damped camera orbit
+      curX += (targetX - curX) * 0.04;
+      curY += (targetY - curY) * 0.04;
+      camera.position.x = curX * 1.15;
+      camera.position.y = 0.4 - curY * 0.65;
+      camera.lookAt(0, 0, 0);
+
+      // Sculpture rotation & breathing
+      knotMesh.rotation.x = t * 0.24;
+      knotMesh.rotation.y = t * 0.34;
+      cageMesh.rotation.x = -t * 0.09;
+      cageMesh.rotation.y = -t * 0.14;
+
+      // Dynamic moving studio lights for realistic moving specular highlights
+      keyLight.position.x = Math.cos(t * 0.5) * 6.5;
+      keyLight.position.y = Math.sin(t * 0.4) * 4.5 + 1.5;
+      rimLight.position.x = Math.sin(t * 0.45) * -6.5;
+      rimLight.position.z = Math.cos(t * 0.45) * 5.5 + 2.0;
+
+      // Orbiting metallic shards
+      for (let i = 0; i < shards.length; i++) {
+        const s = shards[i], u = s.userData;
+        const a = u.angle + t * u.speed;
+        s.position.set(
+          Math.cos(a) * u.radius,
+          u.yBase + Math.sin(t * 1.1 + i) * 0.35,
+          Math.sin(a) * u.radius - 1.2
+        );
+        s.rotation.x = t * u.spin;
+        s.rotation.y = t * u.spin * 0.8;
       }
+
+      // Live 3D ocean-wave displacement on terrain
+      const pos = planeGeo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const px = pos.getX(i), py = pos.getY(i);
+        const wave = Math.sin(px * 0.35 + t * 1.1) * 0.45 + Math.cos(py * 0.45 + t * 0.85) * 0.38;
+        pos.setZ(i, baseZ[i] + wave);
+      }
+      pos.needsUpdate = true;
+      planeGeo.computeVertexNormals();
+
+      renderer.render(scene, camera);
     }
-    for (let i = 0; i < proj.length; i++) {
-      const a = proj[i];
-      ctx.fillStyle = `rgba(${a.c},${Math.min(0.85, a.sc * 0.75).toFixed(3)})`;
-      ctx.beginPath(); ctx.arc(a.sx, a.sy, Math.max(1, a.s * a.sc), 0, Math.PI * 2); ctx.fill();
-    }
-    requestAnimationFrame(frame);
+    animate();
   }
-  requestAnimationFrame(frame);
+  boot();
 })();
 
 /* Subtle 3D tilt on Hero Card (desktop hover) */
@@ -1442,11 +1570,8 @@ function buildMailRowHtml(m, animateNew) {
 function renderEmpty3D() {
   return `
     <div class="empty">
-      <div class="orb-stage">
-        <div class="orb-ring r1"></div>
-        <div class="orb-ring r2"></div>
-        <div class="orb-ring r3"></div>
-        <div class="orb-core">✉</div>
+      <div style="display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);color:#6ee7b7;font-size:12px;font-weight:800;margin-bottom:14px;">
+        <span class="live-dot"></span> Listening on __DOMAIN__
       </div>
       <h3>Waiting for incoming emails...</h3>
       <p>${S.mode === "single"
