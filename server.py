@@ -102,6 +102,7 @@ SYNC_STATE = {
     "last_sync_ts": 0,
     "last_error": "",
     "last_uid": 0,
+    "last_uid_by_folder": {},
     "cached_count": 0,
 }
 SYNC_WAKE_EVENT = threading.Event()
@@ -463,22 +464,30 @@ def sync_imap_once() -> None:
     try:
         conn = imaplib.IMAP4_SSL(IMAP_HOST, IMAP_PORT)
         conn.login(GMAIL_USER, GMAIL_APP_PASSWORD)
-        conn.select("INBOX", readonly=True)
+        folder_uids = SYNC_STATE.setdefault("last_uid_by_folder", {})
+        now = int(time.time())
 
-        last_uid = SYNC_STATE.get("last_uid", 0)
-        if last_uid > 0:
-            typ, data = conn.uid("search", None, f"UID {last_uid + 1}:*")
-        else:
-            typ, data = conn.uid("search", None, "ALL")
+        # Scan BOTH INBOX and Gmail Spam folder so forwarded OTPs are NEVER missed!
+        for folder_name, uid_prefix in (("INBOX", "in"), ('"[Gmail]/Spam"', "sp")):
+            sel_typ, _ = conn.select(folder_name, readonly=True)
+            if sel_typ != "OK":
+                continue
 
-        if typ == "OK" and data and data[0]:
+            last_uid = int(folder_uids.get(uid_prefix, 0))
+            if last_uid > 0:
+                typ, data = conn.uid("search", None, f"UID {last_uid + 1}:*")
+            else:
+                typ, data = conn.uid("search", None, "ALL")
+
+            if typ != "OK" or not data or not data[0]:
+                continue
+
             uids = data[0].split()
             if last_uid == 0:
                 uids = uids[-INITIAL_SCAN_LIMIT:]
             else:
                 uids = [u for u in uids if u.isdigit() and int(u) > last_uid]
 
-            now = int(time.time())
             for uid_b in uids:
                 uid_str = uid_b.decode("ascii", errors="ignore")
                 if uid_str.isdigit():
@@ -515,8 +524,9 @@ def sync_imap_once() -> None:
                 snippet = re.sub(r"\s+", " ", plain_text).strip()[:140] or "Open message to view"
 
                 for r_addr in domain_recips:
+                    uid_key = f"{uid_prefix}:{uid_str}" if len(domain_recips) == 1 else f"{uid_prefix}:{uid_str}:{r_addr}"
                     record = {
-                        "uid": uid_str if len(domain_recips) == 1 else f"{uid_str}:{r_addr}",
+                        "uid": uid_key,
                         "recipient": r_addr,
                         "from_name": sender_name,
                         "from_email": sender_email,
@@ -530,8 +540,10 @@ def sync_imap_once() -> None:
                     }
                     store_message_in_cache_and_db(record)
 
+            folder_uids[uid_prefix] = last_uid
+
         conn.logout()
-        SYNC_STATE["last_uid"] = last_uid
+        SYNC_STATE["last_uid"] = int(folder_uids.get("in", 0))
         SYNC_STATE["connected"] = True
         SYNC_STATE["last_sync_ts"] = int(time.time())
         SYNC_STATE["last_error"] = ""
