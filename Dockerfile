@@ -5,7 +5,8 @@ COPY server.py /app/server.py
 
 ENV HOST=0.0.0.0 \
     PORT=8080 \
-    DATA_DIR=/app/data \
+    DATA_DIR=/tmp/tempmail_data \
+    PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
 EXPOSE 8080

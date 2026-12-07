@@ -51,9 +51,29 @@ EXCLUDED_EMAILS = {
 }
 IMAP_POLL_SECONDS = max(3, int(os.environ.get("IMAP_POLL_SECONDS", "5")))
 RETENTION_HOURS = max(1, int(os.environ.get("RETENTION_HOURS", "24")))
-DATA_DIR = os.environ.get("DATA_DIR", os.path.join(os.path.dirname(os.path.abspath(__file__)), "data"))
-DB_PATH = os.path.join(DATA_DIR, "tempmail.db")
-SECRET_FILE = os.path.join(DATA_DIR, ".session_secret")
+def _pick_writable_dir() -> str:
+    candidates = [
+        os.environ.get("DATA_DIR", "").strip(),
+        "/tmp/tempmail_data",
+    ]
+    for d in candidates:
+        if not d:
+            continue
+        try:
+            os.makedirs(d, exist_ok=True)
+            probe = os.path.join(d, ".write_test")
+            with open(probe, "w") as f:
+                f.write("ok")
+            os.remove(probe)
+            return d
+        except OSError:
+            continue
+    return ""
+
+DATA_DIR = _pick_writable_dir()
+DB_PATH = os.path.join(DATA_DIR, "tempmail.db") if DATA_DIR else ":memory:"
+SECRET_FILE = os.path.join(DATA_DIR, ".session_secret") if DATA_DIR else ""
+SHARED_MEM_CONN = None
 
 IMAP_HOST = "imap.gmail.com"
 IMAP_PORT = 993
@@ -92,18 +112,23 @@ def ensure_session_secret() -> bytes:
     global SESSION_SECRET
     if SESSION_SECRET:
         return SESSION_SECRET.encode("utf-8")
-    os.makedirs(DATA_DIR, exist_ok=True)
-    if os.path.exists(SECRET_FILE):
-        with open(SECRET_FILE, "r", encoding="utf-8") as f:
-            SESSION_SECRET = f.read().strip()
-    if not SESSION_SECRET:
-        SESSION_SECRET = secrets.token_hex(32)
-        with open(SECRET_FILE, "w", encoding="utf-8") as f:
-            f.write(SESSION_SECRET)
+    if SECRET_FILE:
         try:
-            os.chmod(SECRET_FILE, 0o600)
+            if os.path.exists(SECRET_FILE):
+                with open(SECRET_FILE, "r", encoding="utf-8") as f:
+                    SESSION_SECRET = f.read().strip()
+            if not SESSION_SECRET:
+                SESSION_SECRET = secrets.token_hex(32)
+                with open(SECRET_FILE, "w", encoding="utf-8") as f:
+                    f.write(SESSION_SECRET)
+                try:
+                    os.chmod(SECRET_FILE, 0o600)
+                except OSError:
+                    pass
+            return SESSION_SECRET.encode("utf-8")
         except OSError:
             pass
+    SESSION_SECRET = secrets.token_hex(32)
     return SESSION_SECRET.encode("utf-8")
 
 
@@ -123,7 +148,22 @@ def sanitize_prefix(raw: str) -> str:
 # ============================================================
 # SQLite Storage (WAL mode for concurrent fast reads)
 # ============================================================
+class _NoCloseConn:
+    def __init__(self, inner):
+        self._inner = inner
+    def close(self):
+        pass
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
 def get_db() -> sqlite3.Connection:
+    global SHARED_MEM_CONN
+    if DB_PATH == ":memory:":
+        if SHARED_MEM_CONN is None:
+            c = sqlite3.connect(":memory:", timeout=15, check_same_thread=False)
+            c.row_factory = sqlite3.Row
+            SHARED_MEM_CONN = _NoCloseConn(c)
+        return SHARED_MEM_CONN
     conn = sqlite3.connect(DB_PATH, timeout=15, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
@@ -132,7 +172,8 @@ def get_db() -> sqlite3.Connection:
 
 
 def init_db() -> None:
-    os.makedirs(DATA_DIR, exist_ok=True)
+    if DATA_DIR:
+        os.makedirs(DATA_DIR, exist_ok=True)
     with DB_LOCK:
         conn = get_db()
         conn.executescript("""
