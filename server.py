@@ -1125,6 +1125,8 @@ function initGoogleButton() {
     google.accounts.id.initialize({
       client_id: GOOGLE_CLIENT_ID,
       callback: handleGoogleCredential,
+      use_fedcm_for_prompt: true,
+      use_fedcm_for_button: true,
     });
     google.accounts.id.renderButton(document.getElementById("googleBtn"), {
       theme: "filled_black", size: "large", shape: "pill", width: 290, text: "continue_with",
@@ -1134,22 +1136,39 @@ function initGoogleButton() {
 }
 
 async function handleGoogleCredential(resp) {
-  document.getElementById("loginErr").textContent = "";
-  const res = await fetch("/api/auth/google", {
-    method: "POST",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({ credential: resp.credential }),
-  });
-  const data = await res.json();
-  if (!data.ok) {
-    document.getElementById("loginErr").textContent = data.error || "Login failed";
-    return;
+  const errEl = document.getElementById("loginErr");
+  errEl.style.color = "#6ee7b7";
+  errEl.textContent = "Signing in...";
+  try {
+    if (!resp || !resp.credential) {
+      errEl.style.color = "#fca5a5";
+      errEl.textContent = "Google credential missing. Please retry.";
+      return;
+    }
+    const res = await fetch("/api/auth/google", {
+      method: "POST",
+      credentials: "include",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ credential: resp.credential }),
+    });
+    const text = await res.text();
+    let data = {};
+    try { data = JSON.parse(text); } catch { data = { ok: false, error: "Server error (" + res.status + ")" }; }
+    if (!data.ok) {
+      errEl.style.color = "#fca5a5";
+      errEl.textContent = data.error || "Login failed";
+      return;
+    }
+    errEl.textContent = "";
+    await checkMe();
+  } catch (e) {
+    errEl.style.color = "#fca5a5";
+    errEl.textContent = "Login error: " + (e && e.message ? e.message : e);
   }
-  await checkMe();
 }
 
 async function checkMe() {
-  const res = await fetch("/api/me");
+  const res = await fetch("/api/me", { credentials: "include", cache: "no-store" });
   const data = await res.json();
   if (!data.authenticated) {
     S.user = null;
@@ -1481,6 +1500,7 @@ class TempMailHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-cache")
             self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
             self.end_headers()
             self.wfile.write(body)
             return
