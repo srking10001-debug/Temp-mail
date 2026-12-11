@@ -184,16 +184,6 @@ def init_db() -> None:
     with DB_LOCK:
         conn = get_db()
         conn.executescript("""
-            CREATE TABLE IF NOT EXISTS app_settings (
-                key TEXT PRIMARY KEY,
-                value TEXT NOT NULL
-            )
-            """
-        )
-        conn.execute("INSERT OR IGNORE INTO app_settings (key, value) VALUES ('public_mode', '0')")
-        conn.execute("INSERT OR IGNORE INTO app_settings (key, value) VALUES ('public_daily_limit', '3')")
-        conn.executescript(
-            """
             CREATE TABLE IF NOT EXISTS users (
                 email TEXT PRIMARY KEY,
                 name TEXT DEFAULT '',
@@ -592,35 +582,6 @@ def imap_worker_loop() -> None:
 # ============================================================
 # User & Quota Helpers
 # ============================================================
-def get_public_config() -> dict:
-    with DB_LOCK:
-        conn = get_db()
-        rows = conn.execute("SELECT key, value FROM app_settings").fetchall()
-        conn.close()
-    cfg = {r["key"]: r["value"] for r in rows}
-    return {
-        "public_mode": cfg.get("public_mode", "0") == "1",
-        "public_daily_limit": max(0, int(cfg.get("public_daily_limit", "3") or 3)),
-    }
-
-
-def set_public_config(public_mode: bool, public_daily_limit: int) -> dict:
-    lim = max(0, int(public_daily_limit))
-    with DB_LOCK:
-        conn = get_db()
-        conn.execute(
-            "INSERT INTO app_settings (key, value) VALUES ('public_mode', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            ("1" if public_mode else "0",),
-        )
-        conn.execute(
-            "INSERT INTO app_settings (key, value) VALUES ('public_daily_limit', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            (str(lim),),
-        )
-        conn.commit()
-        conn.close()
-    return {"public_mode": public_mode, "public_daily_limit": lim}
-
-
 def get_user_profile(user_email: str) -> dict:
     e = user_email.strip().lower()
     is_admin = (e == ADMIN_EMAIL)
@@ -632,7 +593,7 @@ def get_user_profile(user_email: str) -> dict:
             now = int(time.time())
             conn.execute(
                 "INSERT INTO users (email, name, enabled, daily_limit, created_at, last_login) VALUES (?, '', ?, ?, ?, ?)",
-                (e, 1 if (is_admin or get_public_config()["public_mode"]) else 0, 0 if is_admin else get_public_config()["public_daily_limit"], now, now),
+                (e, 1 if is_admin else 0, 0 if is_admin else 5, now, now),
             )
             conn.commit()
             row = conn.execute("SELECT * FROM users WHERE email = ?", (e,)).fetchone()
@@ -709,27 +670,26 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <meta name="description" content="Private, ultra-fast disposable @__DOMAIN__ email & auto-OTP vault with 2-second live sync." />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Syne:wght@700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>
 <style>
   :root {
-    --bg: #0A0A0C;
-    --surface: #121318;
-    --surface-2: #181A22;
-    --line: rgba(242, 239, 233, 0.11);
-    --line-strong: rgba(200, 162, 82, 0.38);
-    --text: #F5F2EB;
-    --muted: rgba(245, 242, 235, 0.65);
-    --emerald: #1FA374;
-    --emerald-bright: #34D399;
-    --gold: #C8A252;
-    --gold-bright: #E5C784;
-    --danger: #EF4444;
-    --warn: #F59E0B;
-    --font-display: "Instrument Serif", Georgia, "Times New Roman", serif;
-    --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    --bg: #07090d;
+    --surface: #0d1118;
+    --surface-2: #121822;
+    --line: rgba(255, 255, 255, 0.09);
+    --line-strong: rgba(255, 255, 255, 0.18);
+    --text: #f3f5f8;
+    --muted: #8a94a6;
+    --emerald: #10b981;
+    --emerald-bright: #34d399;
+    --gold: #d4a853;
+    --danger: #ef4444;
+    --warn: #f59e0b;
+    --font-display: "Syne", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-sans: "Space Grotesk", -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -744,33 +704,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
   .studio-bg {
     position: fixed; inset: 0; pointer-events: none; z-index: 0;
     background:
-      radial-gradient(920px circle at 50% -5%, rgba(200, 162, 82, 0.14) 0%, transparent 56%),
-      radial-gradient(560px circle at 88% 22%, rgba(31, 163, 116, 0.07) 0%, transparent 60%);
-  }
-  .quick-links-bar {
-    display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;
-    padding: 10px 12px; border-radius: 12px;
-    background: rgba(200, 162, 82, 0.08); border: 1px solid rgba(200, 162, 82, 0.35);
-  }
-  .q-link-btn {
-    display: inline-flex; align-items: center; gap: 6px;
-    background: linear-gradient(135deg, var(--gold), var(--gold-bright));
-    color: #0A0A0C; font-weight: 700; font-size: 12.5px;
-    padding: 7px 13px; border-radius: 9px; text-decoration: none;
-  }
-  .q-link-copy {
-    background: var(--surface-2); color: var(--text); border: 1px solid var(--line-strong);
-    font-size: 12px; font-weight: 600; padding: 7px 11px; border-radius: 9px; cursor: pointer;
-  }
-  .pub-cfg-box {
-    background: rgba(200, 162, 82, 0.07); border: 1px solid rgba(200, 162, 82, 0.35);
-    border-radius: 14px; padding: 12px 14px; margin-bottom: 14px;
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
-  }
-  .btn-vip {
-    background: rgba(200, 162, 82, 0.18); color: var(--gold-bright);
-    border: 1px solid rgba(200, 162, 82, 0.55); border-radius: 8px;
-    padding: 6px 10px; font-size: 11px; font-weight: 700; cursor: pointer;
+      radial-gradient(900px circle at 50% 0%, rgba(26, 36, 54, 0.55) 0%, transparent 55%),
+      radial-gradient(500px circle at 85% 20%, rgba(16, 185, 129, 0.08) 0%, transparent 60%);
   }
 
   .wrap {
@@ -785,13 +720,12 @@ HTML_PAGE = r"""<!DOCTYPE html>
   }
   .brand { display: flex; align-items: center; gap: 10px; }
   .brand-mark {
-    width: 38px; height: 38px; border-radius: 11px;
-    background: linear-gradient(145deg, #1A1B22, #0A0A0C); color: var(--gold-bright);
-    border: 1px solid rgba(200, 162, 82, 0.55);
+    width: 36px; height: 36px; border-radius: 10px;
+    background: #f3f5f8; color: #07090d;
     display: grid; place-items: center; font-family: var(--font-display);
-    font-weight: 400; font-size: 20px; letter-spacing: 0.02em;
+    font-weight: 800; font-size: 14px; letter-spacing: -0.04em;
   }
-  .b-title { font-family: var(--font-display); font-size: 21px; font-weight: 400; letter-spacing: 0.01em; color: var(--text); }
+  .b-title { font-family: var(--font-display); font-size: 15.5px; font-weight: 800; letter-spacing: -0.02em; }
   .b-sub { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; text-transform: uppercase; letter-spacing: 0.06em; }
   .live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--emerald-bright); box-shadow: 0 0 8px var(--emerald); }
 
@@ -1133,6 +1067,14 @@ HTML_PAGE = r"""<!DOCTYPE html>
     </div>
   </section>
 
+  <!-- Instant Loading / Wake-up Panel (prevents blank screen on cold start) -->
+  <section id="loadingView" class="auth-panel">
+    <div class="badge-lock" style="background:rgba(16,185,129,0.12);border-color:rgba(16,185,129,0.4);color:#6ee7b7;">CONNECTING</div>
+    <h1 id="loadingTitle">Opening Secure Inbox...</h1>
+    <p id="loadingSub">Syncing session with SR King Mail server. This takes a moment if the server is waking up.</p>
+    <button id="loadingRetryBtn" class="btn-primary hidden" onclick="checkMe(0)">Retry Connection</button>
+  </section>
+
   <!-- Login Panel -->
   <section id="loginView" class="auth-panel hidden">
     <h1>Private Access Only</h1>
@@ -1201,7 +1143,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <div class="m-body">
       <div id="rMeta" style="font-size:12.5px;color:var(--muted);margin-bottom:12px;line-height:1.6;"></div>
       <div id="rOtp" style="margin-bottom:12px;display:none;"></div>
-      <div id="rLinks" style="display:none;"></div>
       <div style="display:flex;gap:8px;margin-bottom:10px;">
         <button class="tab active" id="vHtml" onclick="switchView('html')">HTML View</button>
         <button class="tab" id="vText" onclick="switchView('text')">Plain Text</button>
@@ -1221,17 +1162,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
     </div>
     <div class="m-body">
       <div class="admin-stats" id="adminStats"></div>
-      <div class="pub-cfg-box" id="pubCfgBox">
-        <div>
-          <div style="font-weight:700;font-size:13px;color:var(--gold-bright);">Public Launch Mode &amp; Default Quota</div>
-          <div style="font-size:11.5px;color:var(--muted);">When ON, anyone signing in gets auto-enabled with the public daily limit.</div>
-        </div>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <button id="pubModeBtn" class="btn-toggle off" onclick="togglePublicMode()">Public: OFF</button>
-          <input id="pubLimitIn" class="limit-in" type="number" min="0" value="3" title="Default daily limit for public users (0 = Unlimited)" />
-          <button class="btn-save-u" onclick="savePublicConfig()">Save</button>
-        </div>
-      </div>
       <div class="add-user-row">
         <input id="newEmail" class="in-dark" type="email" placeholder="Friend Gmail (e.g. dost@gmail.com)" />
         <input id="newLimit" class="in-dark" type="number" min="0" value="5" placeholder="Limit/day" title="0 = Unlimited" />
@@ -1544,7 +1474,7 @@ let pulseVaultSignal = () => {};
     }
     animate();
   }
-  boot();
+  try { boot(); } catch (e) { try { showFallback('STATIC FALLBACK'); } catch (_) {} }
 })();
 
 /* =====================================================================
@@ -1570,7 +1500,10 @@ async function copyStr(txt, label = "Copied!") {
   toast(label);
 }
 function showView(id) {
-  ["loginView", "pendingView", "appView"].forEach(v => document.getElementById(v).classList.toggle("hidden", v !== id));
+  ["loadingView", "loginView", "pendingView", "appView"].forEach(v => {
+    const el = document.getElementById(v);
+    if (el) el.classList.toggle("hidden", v !== id);
+  });
 }
 
 function initGoogleButton() {
@@ -1612,36 +1545,79 @@ async function handleGoogleCredential(resp) {
   }
 }
 
-async function checkMe() {
-  const res = await fetch("/api/me", { credentials: "include", cache: "no-store" });
-  const data = await res.json();
-  if (!data.authenticated) {
-    S.user = null;
-    document.getElementById("adminNavBtn").classList.remove("show");
-    document.getElementById("userPill").classList.remove("show");
-    showView("loginView"); initGoogleButton(); return;
-  }
-  S.user = data.user;
-  document.getElementById("userPill").classList.add("show");
-  document.getElementById("userNameLbl").textContent = S.user.name.split(" ")[0];
-  document.getElementById("userAvWrap").innerHTML = S.user.picture
-    ? `<img src="${esc(S.user.picture)}" alt="" />`
-    : `<span class="av-fb">${esc(S.user.email[0].toUpperCase())}</span>`;
-  document.getElementById("adminNavBtn").classList.toggle("show", !!S.user.is_admin);
+async function checkMe(attempt = 0) {
+  const retryBtn = document.getElementById("loadingRetryBtn");
+  const loadTitle = document.getElementById("loadingTitle");
+  const loadSub = document.getElementById("loadingSub");
+  if (retryBtn) retryBtn.classList.add("hidden");
 
-  if (!S.user.enabled) {
-    document.getElementById("pendingEmail").textContent = S.user.email;
-    showView("pendingView"); return;
-  }
+  try {
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), 12000);
+    const res = await fetch("/api/me", { credentials: "include", cache: "no-store", signal: ctrl.signal });
+    clearTimeout(tid);
+    if (!res.ok) throw new Error("Server returned HTTP " + res.status);
+    const data = await res.json();
 
-  showView("appView"); updateQuotaUI();
-  if (!S.user.aliases.length) {
-    await createAlias(false);
-  } else {
-    if (!S.activeAlias || !S.user.aliases.includes(S.activeAlias)) S.activeAlias = S.user.aliases[0];
-    renderAliasUI(); fetchInbox(true);
+    if (!data || !data.authenticated || !data.user) {
+      S.user = null;
+      const adm = document.getElementById("adminNavBtn");
+      const up = document.getElementById("userPill");
+      if (adm) adm.classList.remove("show");
+      if (up) up.classList.remove("show");
+      showView("loginView");
+      initGoogleButton();
+      return;
+    }
+
+    S.user = data.user;
+    S.user.aliases = Array.isArray(S.user.aliases) ? S.user.aliases : [];
+    const safeName = String(S.user.name || S.user.email || "User");
+    const safeEmail = String(S.user.email || "");
+
+    const up = document.getElementById("userPill");
+    if (up) up.classList.add("show");
+    const un = document.getElementById("userNameLbl");
+    if (un) un.textContent = safeName.split(" ")[0];
+    const av = document.getElementById("userAvWrap");
+    if (av) {
+      av.innerHTML = S.user.picture
+        ? `<img src="${esc(S.user.picture)}" alt="" />`
+        : `<span class="av-fb">${esc((safeEmail[0] || "U").toUpperCase())}</span>`;
+    }
+    const adm = document.getElementById("adminNavBtn");
+    if (adm) adm.classList.toggle("show", !!S.user.is_admin);
+
+    if (!S.user.enabled) {
+      const pe = document.getElementById("pendingEmail");
+      if (pe) pe.textContent = safeEmail;
+      showView("pendingView");
+      return;
+    }
+
+    showView("appView");
+    updateQuotaUI();
+    if (!S.user.aliases.length) {
+      await createAlias(false);
+    } else {
+      if (!S.activeAlias || !S.user.aliases.includes(S.activeAlias)) S.activeAlias = S.user.aliases[0];
+      renderAliasUI();
+      fetchInbox(true);
+    }
+    if (!S.timer) S.timer = setInterval(() => { if (S.user && S.user.enabled) fetchInbox(false); }, 2500);
+  } catch (err) {
+    if (attempt < 3) {
+      showView("loadingView");
+      if (loadTitle) loadTitle.textContent = `Waking up server (${attempt + 1}/3)...`;
+      if (loadSub) loadSub.textContent = "Cold start detected. Automatically reconnecting in 2 seconds...";
+      setTimeout(() => checkMe(attempt + 1), 2000);
+    } else {
+      showView("loadingView");
+      if (loadTitle) loadTitle.textContent = "Connection Timed Out";
+      if (loadSub) loadSub.textContent = (err && err.message ? err.message : "Could not reach /api/me") + " — tap Retry below.";
+      if (retryBtn) retryBtn.classList.remove("hidden");
+    }
   }
-  if (!S.timer) S.timer = setInterval(() => { if (S.user && S.user.enabled) fetchInbox(false); }, 2500);
 }
 
 function updateQuotaUI() {
@@ -1793,30 +1769,7 @@ function openReaderByUid(uid) {
     otp.style.display = "block";
     otp.innerHTML = `<button class="otp-btn" style="padding:8px 14px;font-size:14px;" onclick="copyStr('${esc(m.otp)}', 'OTP Copied!')">Detected OTP: ${esc(m.otp)} — Tap to Copy</button>`;
   } else otp.style.display = "none";
-  const rawHtml = m.html_body || "";
-  const safeHtml = rawHtml
-    ? (/<head[\s>]/i.test(rawHtml)
-        ? rawHtml.replace(/<head([\s>])/i, '<head$1<base target="_blank">')
-        : '<base target="_blank">' + rawHtml
-      ).replace(/<a\b(?![^>]*\btarget=)/gi, '<a target="_blank" rel="noopener noreferrer"')
-    : `<base target="_blank"><pre style="font-family:sans-serif;white-space:pre-wrap;padding:12px;">${esc(m.plain_text)}</pre>`;
-  document.getElementById("rFrame").srcdoc = safeHtml;
-
-  const linkBox = document.getElementById("rLinks");
-  const allUrls = Array.from(new Set(((rawHtml + " " + (m.plain_text || "")).match(/https?:\/\/[^\s"'<>()]+/g) || [])
-    .map(u => u.replace(/[.,;]+$/, ""))
-    .filter(u => !/\.(png|jpg|jpeg|gif|svg|css|woff|ico)(\?|$)/i.test(u) && !/unsubscribe|privacy|terms/i.test(u))));
-  const prio = allUrls.sort((a, b) => (/verify|confirm|activate|token|auth|magic|login/i.test(b) ? 1 : 0) - (/verify|confirm|activate|token|auth|magic|login/i.test(a) ? 1 : 0)).slice(0, 2);
-  if (prio.length) {
-    linkBox.style.display = "block";
-    linkBox.innerHTML = `<div class="quick-links-bar">` + prio.map((u, idx) => {
-      const lbl = /verify|confirm|activate/i.test(u) ? "Verify / Action Link ↗" : `Open Link ${idx + 1} ↗`;
-      return `<a class="q-link-btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${lbl}</a>` +
-             `<button class="q-link-copy" onclick="copyStr('${esc(u)}', 'Link Copied!')">Copy URL</button>`;
-    }).join("") + `</div>`;
-  } else {
-    linkBox.style.display = "none";
-  }
+  document.getElementById("rFrame").srcdoc = m.html_body || `<pre style="font-family:sans-serif;white-space:pre-wrap;padding:12px;">${esc(m.plain_text)}</pre>`;
   document.getElementById("rPlain").textContent = m.plain_text || "(Empty)";
   switchView(m.html_body ? "html" : "text");
   document.getElementById("readerModal").classList.add("open");
@@ -1836,16 +1789,6 @@ async function loadAdminData() {
   const data = await res.json();
   if (!data.ok) return toast(data.error || "Unauthorized", true);
   const st = data.sync || {};
-  const pc = data.public_config || { public_mode: false, public_daily_limit: 3 };
-  window._pubMode = !!pc.public_mode;
-  const pBtn = document.getElementById("pubModeBtn");
-  if (pBtn) {
-    pBtn.textContent = window._pubMode ? "Public: ON" : "Public: OFF";
-    pBtn.className = "btn-toggle " + (window._pubMode ? "on" : "off");
-  }
-  const pIn = document.getElementById("pubLimitIn");
-  if (pIn) pIn.value = pc.public_daily_limit;
-
   document.getElementById("adminStats").innerHTML = `
     <div class="stat-pill">IMAP: <strong style="color:${st.connected ? '#34d399' : '#fca5a5'}">${st.connected ? 'LIVE (2s)' : (st.last_error || 'OFFLINE')}</strong></div>
     <div class="stat-pill">CACHED: <strong>${st.cached_count || 0}</strong></div>
@@ -1865,7 +1808,6 @@ async function loadAdminData() {
         <div class="u-ctrl">
           <input id="lim_${safeId}" class="limit-in" type="number" min="0" value="${u.daily_limit}" title="0 = Unlimited" />
           <button class="btn-save-u" onclick="adminSaveUser('${esc(u.email)}', ${u.enabled ? 'true' : 'false'}, '${safeId}')">Save</button>
-          <button class="btn-vip" onclick="adminMakeVip('${esc(u.email)}')">⭐ VIP</button>
           <button class="btn-toggle ${u.enabled ? 'on' : 'off'}" onclick="adminSaveUser('${esc(u.email)}', ${u.enabled ? 'false' : 'true'}, '${safeId}')">${u.enabled ? 'Enabled' : 'Disabled'}</button>
         </div>`}
       </div>`;
@@ -1897,40 +1839,6 @@ async function adminSaveUser(email, enabled, safeId) {
   const data = await res.json();
   if (!data.ok) return toast(data.error || "Update failed", true);
   toast("Permission updated!"); loadAdminData();
-}
-
-function togglePublicMode() {
-  window._pubMode = !window._pubMode;
-  const pBtn = document.getElementById("pubModeBtn");
-  if (pBtn) {
-    pBtn.textContent = window._pubMode ? "Public: ON" : "Public: OFF";
-    pBtn.className = "btn-toggle " + (window._pubMode ? "on" : "off");
-  }
-}
-
-async function savePublicConfig() {
-  const lim = parseInt(document.getElementById("pubLimitIn").value || "3", 10);
-  const res = await fetch("/api/admin/config", {
-    method: "POST", credentials: "include",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({ public_mode: !!window._pubMode, public_daily_limit: isNaN(lim) ? 3 : Math.max(0, lim) }),
-  });
-  const data = await res.json();
-  if (!data.ok) return toast(data.error || "Save failed", true);
-  toast(window._pubMode ? `Public Mode ON (${lim}/day)` : "Private Mode ON (Admin approval)");
-  loadAdminData();
-}
-
-async function adminMakeVip(email) {
-  const res = await fetch("/api/admin/users", {
-    method: "POST", credentials: "include",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({ email, enabled: true, daily_limit: 0 }),
-  });
-  const data = await res.json();
-  if (!data.ok) return toast(data.error || "Failed", true);
-  toast(`${email} is now VIP Unlimited!`);
-  loadAdminData();
 }
 
 async function forceSync() {
@@ -2090,7 +1998,7 @@ class TempMailHandler(BaseHTTPRequestHandler):
                         "is_admin": em == ADMIN_EMAIL,
                     })
                 conn.close()
-            self._send_json({"ok": True, "users": users, "public_config": get_public_config(), "sync": dict(SYNC_STATE)})
+            self._send_json({"ok": True, "users": users, "sync": dict(SYNC_STATE)})
             return
 
         self._send_json({"ok": False, "error": "Not found"}, status=404)
@@ -2107,9 +2015,6 @@ class TempMailHandler(BaseHTTPRequestHandler):
                 return
             now = int(time.time())
             is_admin = (info["email"] == ADMIN_EMAIL)
-            pub_cfg = get_public_config()
-            default_enabled = 1 if (is_admin or pub_cfg["public_mode"]) else 0
-            default_limit = 0 if is_admin else pub_cfg["public_daily_limit"]
             with DB_LOCK:
                 conn = get_db()
                 conn.execute(
@@ -2121,7 +2026,7 @@ class TempMailHandler(BaseHTTPRequestHandler):
                         picture = excluded.picture,
                         last_login = excluded.last_login
                     """,
-                    (info["email"], info["name"], info["picture"], default_enabled, default_limit, now, now),
+                    (info["email"], info["name"], info["picture"], 1 if is_admin else 0, 0 if is_admin else 5, now, now),
                 )
                 conn.commit()
                 conn.close()
@@ -2176,17 +2081,6 @@ class TempMailHandler(BaseHTTPRequestHandler):
                 conn.commit()
                 conn.close()
             self._send_json({"ok": True})
-            return
-
-        if path == "/api/admin/config":
-            user_email = self._get_session_email()
-            if user_email != ADMIN_EMAIL:
-                self._send_json({"ok": False, "error": "Forbidden"}, status=403)
-                return
-            pm = bool(data.get("public_mode", False))
-            pl = max(0, int(data.get("public_daily_limit", 3)))
-            cfg = set_public_config(pm, pl)
-            self._send_json({"ok": True, "public_config": cfg})
             return
 
         if path == "/api/admin/sync":
