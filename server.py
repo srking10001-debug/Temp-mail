@@ -40,6 +40,13 @@ from urllib.parse import parse_qs, urlparse
 HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = int(os.environ.get("PORT", "8080"))
 DOMAIN = os.environ.get("MAIL_DOMAIN", "srkings.in").strip().lower()
+MAIL_DOMAINS = [
+    d.strip().lower()
+    for d in os.environ.get("MAIL_DOMAINS", DOMAIN).split(",")
+    if d.strip()
+] or [DOMAIN]
+if DOMAIN not in MAIL_DOMAINS:
+    MAIL_DOMAINS.insert(0, DOMAIN)
 ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "srking5306@gmail.com").strip().lower()
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
 SESSION_SECRET = os.environ.get("SESSION_SECRET", "").strip()
@@ -381,6 +388,90 @@ def extract_bodies(msg: email.message.Message) -> tuple:
         stripped = re.sub(r"(?s)<[^>]+>", " ", stripped)
         plain_text = re.sub(r"\s+", " ", html.unescape(stripped)).strip()
     return plain_text[:30000], html_body[:80000]
+
+
+
+def sanitize_email_html(raw_html: str) -> str:
+    if not raw_html:
+        return ""
+    cleaned = re.sub(r"(?is)<script[^>]*>.*?</script>", "", raw_html)
+    cleaned = re.sub(r"""(?i)href\s*=\s*(['"])\s*javascript:[^'"]*\1""", 'href="#"', cleaned)
+    cleaned = re.sub(r"""(?i)href\s*=\s*(['"])//""", r"href=\1https://", cleaned)
+    def _add_target(m):
+        tag = m.group(0)
+        if re.search(r"(?i)\btarget\s*=", tag):
+            tag = re.sub(r"""(?i)\btarget\s*=\s*['"][^'"]*['"]""", 'target="_blank"', tag)
+        else:
+            tag = tag[:-1] + ' target="_blank" rel="noopener noreferrer">'
+        return tag
+    cleaned = re.sub(r"(?is)<a\b[^>]*>", _add_target, cleaned)
+    base_tag = '<base target="_blank">'
+    if re.search(r"(?i)<head[^>]*>", cleaned):
+        cleaned = re.sub(r"(?i)(<head[^>]*>)", r"\1" + base_tag, cleaned, count=1)
+    else:
+        cleaned = base_tag + cleaned
+    return cleaned
+
+
+def extract_verify_link(plain_text: str, html_body: str = "") -> str:
+    keywords = ("verify", "confirm", "activate", "magic", "auth", "token", "login", "signin", "reset", "validate", "email-confirm")
+    bad = ("unsubscribe", "optout", "privacy", "terms", "facebook.com", "twitter.com", "instagram.com/p/", "mailto:", "tel:")
+    candidates = []
+    if html_body:
+        norm_html = re.sub(r"""(?i)href\s*=\s*(['"])//""", r"href=\1https://", html_body)
+        for m in re.finditer(r"""(?is)<a\b[^>]*href=['"](https?://[^'"]+)['"][^>]*>(.*?)</a>""", norm_html):
+            url = html.unescape(m.group(1)).strip()
+            label = re.sub(r"<[^>]+>", " ", m.group(2)).strip().lower()
+            ul = url.lower()
+            if any(b in ul for b in bad):
+                continue
+            score = 0
+            if any(k in label for k in ("verify", "confirm", "activate", "sign in", "log in", "continue", "reset", "open")):
+                score += 5
+            if any(k in ul for k in keywords):
+                score += 3
+            if score > 0:
+                candidates.append((score, url))
+    if not candidates and plain_text:
+        for m in re.finditer(r"""https?://[^\s<>"')]+""", plain_text):
+            url = m.group(0).rstrip(".,;:")
+            ul = url.lower()
+            if any(b in ul for b in bad):
+                continue
+            if any(k in ul for k in keywords):
+                candidates.append((2, url))
+    if candidates:
+        candidates.sort(key=lambda x: x[0], reverse=True)
+        return candidates[0][1]
+    return ""
+
+
+def extract_smart_otp(subject: str, plain_text: str, html_body: str = "") -> str:
+    text_body = plain_text or ""
+    if html_body and len(text_body) < 40:
+        text_body = re.sub(r"(?is)<style[^>]*>.*?</style>", " ", html_body)
+        text_body = html.unescape(re.sub(r"<[^>]+>", " ", text_body))
+    combined = f"{subject or ''}\n{text_body[:3500]}"
+    patterns = [
+        r"(?i)(?:otp|verification\s*code|verify\s*code|security\s*code|passcode|login\s*code|one[- ]time\s*(?:password|code)|confirm(?:ation)?\s*code|auth(?:entication)?\s*code|pin)[^A-Za-z0-9]{0,24}\b(G-\d{4,8}|\d{4,8}|[A-Z0-9]{3,4}-[A-Z0-9]{3,4})\b",
+        r"(?i)\b(G-\d{4,8}|\d{4,8})\b[\s]{1,16}(?:is\s+your|is\s+the)\s+(?:otp|code|verification|pin|passcode|login)",
+        r"(?i)(?:code|pin)\s*[:#-]+\s*\b([A-Z0-9-]{4,10})\b",
+    ]
+    for pat in patterns:
+        m = re.search(pat, combined)
+        if m:
+            cand = m.group(1).strip()
+            if any(c.isdigit() for c in cand) and not re.fullmatch(r"20[2-3]\d", cand):
+                return cand
+    if html_body:
+        for m in re.finditer(r"(?is)<(?:strong|b|code|h1|h2|span|td)[^>]*>\s*(\d{4,8}|G-\d{6}|[A-Z0-9]{3,4}-[A-Z0-9]{3,4})\s*</(?:strong|b|code|h1|h2|span|td)>", html_body):
+            cand = m.group(1).strip()
+            if any(c.isdigit() for c in cand) and not re.fullmatch(r"20[2-3]\d", cand):
+                return cand
+    m_subj = re.search(r"\b(\d{6}|\d{4})\b", subject or "")
+    if m_subj and not re.fullmatch(r"20[2-3]\d", m_subj.group(1)):
+        return m_subj.group(1)
+    return ""
 
 
 def extract_otp(subject: str, plain_text: str) -> str:
@@ -1147,7 +1238,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <button class="tab active" id="vHtml" onclick="switchView('html')">HTML View</button>
         <button class="tab" id="vText" onclick="switchView('text')">Plain Text</button>
       </div>
-      <iframe id="rFrame" class="reader-frame" sandbox="allow-popups allow-popups-to-escape-sandbox"></iframe>
+      <iframe id="rFrame" class="reader-frame" sandbox="allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation"></iframe>
       <pre id="rPlain" class="reader-plain" style="display:none;"></pre>
     </div>
   </div>
@@ -1769,7 +1860,7 @@ function openReaderByUid(uid) {
     otp.style.display = "block";
     otp.innerHTML = `<button class="otp-btn" style="padding:8px 14px;font-size:14px;" onclick="copyStr('${esc(m.otp)}', 'OTP Copied!')">Detected OTP: ${esc(m.otp)} — Tap to Copy</button>`;
   } else otp.style.display = "none";
-  document.getElementById("rFrame").srcdoc = m.html_body || `<pre style="font-family:sans-serif;white-space:pre-wrap;padding:12px;">${esc(m.plain_text)}</pre>`;
+  document.getElementById("rFrame").srcdoc = (m.html_body ? (`<base target="_blank">` + m.html_body) : "") || `<pre style="font-family:sans-serif;white-space:pre-wrap;padding:12px;">${esc(m.plain_text)}</pre>`;
   document.getElementById("rPlain").textContent = m.plain_text || "(Empty)";
   switchView(m.html_body ? "html" : "text");
   document.getElementById("readerModal").classList.add("open");
@@ -1887,6 +1978,9 @@ class TempMailHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         if extra_headers:
@@ -1904,9 +1998,126 @@ class TempMailHandler(BaseHTTPRequestHandler):
         except Exception:
             return {}
 
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+        self.end_headers()
+
     def do_GET(self):
         parsed = urlparse(self.path)
         path = parsed.path
+
+
+        if path == "/api/app/domains":
+            self._send_json({"ok": True, "primary": DOMAIN, "domains": MAIL_DOMAINS, "cached_mails": SYNC_STATE["cached_count"]})
+            return
+
+        if path == "/api/app/check":
+            qs = parse_qs(parsed.query)
+            raw_prefix = (qs.get("prefix", [""])[0] or "").strip().lower()
+            dom = (qs.get("domain", [DOMAIN])[0] or DOMAIN).strip().lower()
+            if dom not in MAIL_DOMAINS:
+                dom = DOMAIN
+            clean = re.sub(r"[^a-z0-9._-]", "", raw_prefix)[:32]
+            if len(clean) < 3:
+                self._send_json({"ok": True, "valid": False, "available": False, "reason": "Min 3 chars", "email": ""})
+                return
+            full_addr = f"{clean}@{dom}"
+            if full_addr in EXCLUDED_EMAILS:
+                self._send_json({"ok": True, "valid": False, "available": False, "reason": "Reserved", "email": full_addr})
+                return
+            with DB_LOCK:
+                conn = get_db()
+                row = conn.execute("SELECT alias FROM aliases WHERE alias = ?", (full_addr,)).fetchone()
+                conn.close()
+            avail = row is None
+            self._send_json({
+                "ok": True,
+                "valid": True,
+                "available": avail,
+                "reason": "Available" if avail else "Already created (tap to open)",
+                "email": full_addr,
+            })
+            return
+
+        if path == "/api/app/inboxes":
+            inboxes = {}
+            with DB_LOCK:
+                conn = get_db()
+                arows = conn.execute("SELECT alias, created_at FROM aliases ORDER BY created_at DESC").fetchall()
+                conn.close()
+            for r in arows:
+                em = (r["alias"] or "").lower()
+                if em and em not in EXCLUDED_EMAILS:
+                    inboxes[em] = {
+                        "email": em,
+                        "domain": em.split("@")[1] if "@" in em else DOMAIN,
+                        "created_at": int(r["created_at"] or 0),
+                        "mail_count": 0,
+                        "latest_ts": int(r["created_at"] or 0),
+                        "latest_subject": "",
+                    }
+            with CACHE_LOCK:
+                for recip, uids in UIDS_BY_RECIPIENT.items():
+                    em = (recip or "").lower()
+                    if not em or em in EXCLUDED_EMAILS:
+                        continue
+                    if em not in inboxes:
+                        inboxes[em] = {
+                            "email": em,
+                            "domain": em.split("@")[1] if "@" in em else DOMAIN,
+                            "created_at": 0,
+                            "mail_count": 0,
+                            "latest_ts": 0,
+                            "latest_subject": "",
+                        }
+                    valid_msgs = [MESSAGES_BY_UID[u] for u in uids if u in MESSAGES_BY_UID]
+                    inboxes[em]["mail_count"] = len(valid_msgs)
+                    if valid_msgs:
+                        newest = max(valid_msgs, key=lambda x: x["timestamp"])
+                        inboxes[em]["latest_ts"] = max(inboxes[em]["latest_ts"], int(newest["timestamp"] or 0))
+                        inboxes[em]["latest_subject"] = newest.get("subject", "")
+            out = sorted(inboxes.values(), key=lambda x: x["latest_ts"], reverse=True)
+            self._send_json({"ok": True, "domains": MAIL_DOMAINS, "inboxes": out[:200]})
+            return
+
+        if path == "/api/app/messages":
+            qs = parse_qs(parsed.query)
+            if qs.get("sync", ["0"])[0] == "1":
+                SYNC_WAKE_EVENT.set()
+            mode = (qs.get("mode", ["single"])[0] or "single").lower()
+            email_addr = (qs.get("email", [""])[0] or "").strip().lower()
+            results = []
+            with CACHE_LOCK:
+                if mode == "all":
+                    for recip, uids in UIDS_BY_RECIPIENT.items():
+                        if recip.lower() in EXCLUDED_EMAILS:
+                            continue
+                        for uid in uids:
+                            m = MESSAGES_BY_UID.get(uid)
+                            if m:
+                                results.append(dict(m))
+                elif email_addr and email_addr not in EXCLUDED_EMAILS:
+                    for uid in UIDS_BY_RECIPIENT.get(email_addr, []):
+                        m = MESSAGES_BY_UID.get(uid)
+                        if m:
+                            results.append(dict(m))
+            enriched = []
+            for m in results:
+                otp = m.get("otp") or extract_smart_otp(m.get("subject", ""), m.get("plain_text", ""), m.get("html_body", ""))
+                vlink = extract_verify_link(m.get("plain_text", ""), m.get("html_body", ""))
+                m["otp"] = otp
+                m["verify_url"] = vlink
+                m["html_body"] = sanitize_email_html(m.get("html_body", ""))
+                m["time_label"] = format_rel_time(m.get("timestamp", 0))
+                ts = int(m.get("timestamp", 0) or 0)
+                m["exact_time"] = datetime.datetime.fromtimestamp(ts, IST_TZ).strftime("%I:%M %p, %d %b") if ts else ""
+                enriched.append(m)
+            enriched.sort(key=lambda x: x.get("timestamp", 0), reverse=True)
+            self._send_json({"ok": True, "messages": enriched[:100]})
+            return
 
         if path == "/health":
             self._send_json({"ok": True, "domain": DOMAIN, "cached_mails": SYNC_STATE["cached_count"]})
@@ -2007,6 +2218,75 @@ class TempMailHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
         data = self._read_json()
+
+
+        if path == "/api/app/alias":
+            raw_prefix = (data.get("prefix") or "").strip().lower()
+            dom = (data.get("domain") or DOMAIN).strip().lower()
+            if dom not in MAIL_DOMAINS:
+                dom = DOMAIN
+            clean = re.sub(r"[^a-z0-9._-]", "", raw_prefix)[:32]
+            if not clean:
+                adjs = ["swift", "nova", "pixel", "cyber", "mint", "echo", "zen", "arc", "flux", "neo"]
+                nouns = ["mail", "box", "dev", "node", "drop", "byte", "pulse", "vault", "core", "link"]
+                clean = f"{secrets.choice(adjs)}.{secrets.choice(nouns)}{secrets.randbelow(900)+100}"
+            if len(clean) < 3:
+                self._send_json({"ok": False, "error": "Prefix must be at least 3 characters"}, status=400)
+                return
+            full_addr = f"{clean}@{dom}"
+            if full_addr in EXCLUDED_EMAILS:
+                self._send_json({"ok": False, "error": "This address is reserved"}, status=403)
+                return
+            now = int(time.time())
+            with DB_LOCK:
+                conn = get_db()
+                conn.execute(
+                    "INSERT OR IGNORE INTO aliases (alias, owner_email, created_date, created_at) VALUES (?, ?, ?, ?)",
+                    (full_addr, "app_public", today_ist(), now),
+                )
+                conn.commit()
+                conn.close()
+            self._send_json({"ok": True, "email": full_addr, "domain": dom})
+            return
+
+        if path == "/api/app/delete_message":
+            uid = str(data.get("uid") or "").strip()
+            if not uid:
+                self._send_json({"ok": False, "error": "uid required"}, status=400)
+                return
+            with DB_LOCK:
+                conn = get_db()
+                conn.execute("DELETE FROM messages WHERE uid = ?", (uid,))
+                conn.commit()
+                conn.close()
+            with CACHE_LOCK:
+                m = MESSAGES_BY_UID.pop(uid, None)
+                if m:
+                    r = (m.get("recipient") or "").lower()
+                    if r in UIDS_BY_RECIPIENT:
+                        UIDS_BY_RECIPIENT[r] = [u for u in UIDS_BY_RECIPIENT[r] if u != uid]
+                SYNC_STATE["cached_count"] = len(MESSAGES_BY_UID)
+            self._send_json({"ok": True, "deleted_uid": uid})
+            return
+
+        if path == "/api/app/delete_inbox":
+            target_email = str(data.get("email") or "").strip().lower()
+            if not target_email or "@" not in target_email:
+                self._send_json({"ok": False, "error": "valid email required"}, status=400)
+                return
+            with DB_LOCK:
+                conn = get_db()
+                conn.execute("DELETE FROM aliases WHERE alias = ?", (target_email,))
+                conn.execute("DELETE FROM messages WHERE LOWER(recipient) = ?", (target_email,))
+                conn.commit()
+                conn.close()
+            with CACHE_LOCK:
+                uids = UIDS_BY_RECIPIENT.pop(target_email, [])
+                for u in uids:
+                    MESSAGES_BY_UID.pop(u, None)
+                SYNC_STATE["cached_count"] = len(MESSAGES_BY_UID)
+            self._send_json({"ok": True, "deleted_email": target_email})
+            return
 
         if path == "/api/auth/google":
             ok, err, info = verify_google_id_token(data.get("credential", ""))
