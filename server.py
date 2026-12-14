@@ -18,6 +18,8 @@ import hashlib
 import hmac
 import html
 import imaplib
+import smtplib
+from email.message import EmailMessage
 import json
 import os
 import re
@@ -209,6 +211,13 @@ def init_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_aliases_owner ON aliases(owner_email, created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_aliases_quota ON aliases(owner_email, created_date);
 
+            CREATE TABLE IF NOT EXISTS app_otps (
+                email TEXT PRIMARY KEY,
+                otp_hash TEXT NOT NULL,
+                expires_at INTEGER NOT NULL,
+                last_sent_at INTEGER NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0
+            );
             CREATE TABLE IF NOT EXISTS messages (
                 uid TEXT PRIMARY KEY,
                 recipient TEXT NOT NULL,
@@ -390,6 +399,37 @@ def extract_bodies(msg: email.message.Message) -> tuple:
     return plain_text[:30000], html_body[:80000]
 
 
+
+
+def send_app_login_otp(to_email: str, code: str) -> tuple:
+    if not GMAIL_USER or not GMAIL_APP_PASSWORD:
+        return False, "SMTP not configured on server (GMAIL_USER / GMAIL_APP_PASSWORD missing)"
+    msg = EmailMessage()
+    msg["Subject"] = f"{code} is your SR TempMail login code"
+    msg["From"] = f"SR TempMail <{GMAIL_USER}>"
+    msg["To"] = to_email
+    msg.set_content(
+        f"SR TempMail Verification\n\n"
+        f"Your 6-digit login code is: {code}\n"
+        f"This code expires in 10 minutes.\n\n"
+        f"If you did not request this, you can safely ignore this email."
+    )
+    try:
+        with smtplib.SMTP("smtp.gmail.com", 587, timeout=12) as s:
+            s.ehlo()
+            s.starttls()
+            s.ehlo()
+            s.login(GMAIL_USER, GMAIL_APP_PASSWORD)
+            s.send_message(msg)
+        return True, ""
+    except Exception:
+        try:
+            with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=12) as s:
+                s.login(GMAIL_USER, GMAIL_APP_PASSWORD)
+                s.send_message(msg)
+            return True, ""
+        except Exception as e2:
+            return False, f"Failed to send OTP email: {e2}"
 
 def sanitize_email_html(raw_html: str) -> str:
     if not raw_html:
@@ -1961,6 +2001,12 @@ class TempMailHandler(BaseHTTPRequestHandler):
         sys.stdout.flush()
 
     def _get_session_email(self) -> str:
+        auth_hdr = (self.headers.get("Authorization") or "").strip()
+        if auth_hdr.lower().startswith("bearer "):
+            tok = auth_hdr[7:].strip()
+            em = verify_session_token(tok)
+            if em:
+                return em
         raw_cookie = self.headers.get("Cookie", "")
         if not raw_cookie:
             return ""
@@ -2010,6 +2056,14 @@ class TempMailHandler(BaseHTTPRequestHandler):
         path = parsed.path
 
 
+        if path == "/api/app/auth/me":
+            user_email = self._get_session_email()
+            if not user_email or not user_email.endswith("@gmail.com"):
+                self._send_json({"ok": False, "authenticated": False}, status=401)
+                return
+            self._send_json({"ok": True, "authenticated": True, "email": user_email, "is_admin": user_email == ADMIN_EMAIL})
+            return
+
         if path == "/api/app/domains":
             self._send_json({"ok": True, "primary": DOMAIN, "domains": MAIL_DOMAINS, "cached_mails": SYNC_STATE["cached_count"]})
             return
@@ -2043,10 +2097,17 @@ class TempMailHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/app/inboxes":
+            user_email = self._get_session_email()
+            if not user_email or not user_email.endswith("@gmail.com"):
+                self._send_json({"ok": False, "error": "Sign in with Gmail required"}, status=401)
+                return
             inboxes = {}
             with DB_LOCK:
                 conn = get_db()
-                arows = conn.execute("SELECT alias, created_at FROM aliases ORDER BY created_at DESC").fetchall()
+                if user_email == ADMIN_EMAIL:
+                    arows = conn.execute("SELECT alias, created_at FROM aliases ORDER BY created_at DESC").fetchall()
+                else:
+                    arows = conn.execute("SELECT alias, created_at FROM aliases WHERE owner_email = ? ORDER BY created_at DESC", (user_email,)).fetchall()
                 conn.close()
             for r in arows:
                 em = (r["alias"] or "").lower()
@@ -2065,6 +2126,8 @@ class TempMailHandler(BaseHTTPRequestHandler):
                     if not em or em in EXCLUDED_EMAILS:
                         continue
                     if em not in inboxes:
+                        if user_email != ADMIN_EMAIL:
+                            continue
                         inboxes[em] = {
                             "email": em,
                             "domain": em.split("@")[1] if "@" in em else DOMAIN,
@@ -2084,6 +2147,10 @@ class TempMailHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/app/messages":
+            user_email = self._get_session_email()
+            if not user_email or not user_email.endswith("@gmail.com"):
+                self._send_json({"ok": False, "error": "Sign in with Gmail required"}, status=401)
+                return
             qs = parse_qs(parsed.query)
             if qs.get("sync", ["0"])[0] == "1":
                 SYNC_WAKE_EVENT.set()
@@ -2220,7 +2287,100 @@ class TempMailHandler(BaseHTTPRequestHandler):
         data = self._read_json()
 
 
+
+        if path == "/api/app/auth/send-otp":
+            target_email = (data.get("email") or "").strip().lower()
+            if not re.fullmatch(r"[a-z0-9._%+-]+@gmail\.com", target_email):
+                self._send_json({"ok": False, "error": "Only @gmail.com accounts are allowed"}, status=400)
+                return
+            now = int(time.time())
+            with DB_LOCK:
+                conn = get_db()
+                prev = conn.execute("SELECT last_sent_at FROM app_otps WHERE email = ?", (target_email,)).fetchone()
+                if prev and (now - int(prev["last_sent_at"] or 0)) < 45:
+                    wait = 45 - (now - int(prev["last_sent_at"] or 0))
+                    conn.close()
+                    self._send_json({"ok": False, "error": f"Please wait {wait}s before requesting another code"}, status=429)
+                    return
+                code = f"{secrets.randbelow(900000) + 100000}"
+                otp_hash = hashlib.sha256(f"{target_email}:{code}:{SESSION_SECRET}".encode("utf-8")).hexdigest()
+                conn.execute(
+                    """
+                    INSERT INTO app_otps (email, otp_hash, expires_at, last_sent_at, attempts)
+                    VALUES (?, ?, ?, ?, 0)
+                    ON CONFLICT(email) DO UPDATE SET
+                        otp_hash = excluded.otp_hash,
+                        expires_at = excluded.expires_at,
+                        last_sent_at = excluded.last_sent_at,
+                        attempts = 0
+                    """,
+                    (target_email, otp_hash, now + 600, now),
+                )
+                conn.commit()
+                conn.close()
+            ok, err = send_app_login_otp(target_email, code)
+            if not ok:
+                self._send_json({"ok": False, "error": err}, status=502)
+                return
+            self._send_json({"ok": True, "email": target_email, "expires_in": 600})
+            return
+
+        if path == "/api/app/auth/verify-otp":
+            target_email = (data.get("email") or "").strip().lower()
+            code = re.sub(r"\D", "", str(data.get("otp") or ""))
+            if not re.fullmatch(r"[a-z0-9._%+-]+@gmail\.com", target_email):
+                self._send_json({"ok": False, "error": "Only @gmail.com accounts are allowed"}, status=400)
+                return
+            if len(code) != 6:
+                self._send_json({"ok": False, "error": "Enter the 6-digit OTP"}, status=400)
+                return
+            now = int(time.time())
+            with DB_LOCK:
+                conn = get_db()
+                row = conn.execute("SELECT * FROM app_otps WHERE email = ?", (target_email,)).fetchone()
+                if not row:
+                    conn.close()
+                    self._send_json({"ok": False, "error": "No OTP requested for this Gmail"}, status=400)
+                    return
+                if now > int(row["expires_at"] or 0):
+                    conn.close()
+                    self._send_json({"ok": False, "error": "OTP expired. Request a new code"}, status=400)
+                    return
+                if int(row["attempts"] or 0) >= 5:
+                    conn.close()
+                    self._send_json({"ok": False, "error": "Too many wrong attempts. Request a new code"}, status=429)
+                    return
+                expected = hashlib.sha256(f"{target_email}:{code}:{SESSION_SECRET}".encode("utf-8")).hexdigest()
+                if not hmac.compare_digest(expected, row["otp_hash"]):
+                    conn.execute("UPDATE app_otps SET attempts = attempts + 1 WHERE email = ?", (target_email,))
+                    conn.commit()
+                    conn.close()
+                    self._send_json({"ok": False, "error": "Invalid OTP code"}, status=401)
+                    return
+                conn.execute("DELETE FROM app_otps WHERE email = ?", (target_email,))
+                conn.execute(
+                    """
+                    INSERT INTO users (email, name, picture, enabled, daily_limit, created_at, last_login)
+                    VALUES (?, ?, '', 1, 20, ?, ?)
+                    ON CONFLICT(email) DO UPDATE SET last_login = excluded.last_login, enabled = 1
+                    """,
+                    (target_email, target_email.split("@")[0], now, now),
+                )
+                conn.commit()
+                conn.close()
+            tok = create_session_token(target_email)
+            self._send_json({
+                "ok": True,
+                "token": tok,
+                "user": {"email": target_email, "is_admin": target_email == ADMIN_EMAIL},
+            })
+            return
+
         if path == "/api/app/alias":
+            user_email = self._get_session_email()
+            if not user_email or not user_email.endswith("@gmail.com"):
+                self._send_json({"ok": False, "error": "Sign in with Gmail required"}, status=401)
+                return
             raw_prefix = (data.get("prefix") or "").strip().lower()
             dom = (data.get("domain") or DOMAIN).strip().lower()
             if dom not in MAIL_DOMAINS:
@@ -2242,7 +2402,7 @@ class TempMailHandler(BaseHTTPRequestHandler):
                 conn = get_db()
                 conn.execute(
                     "INSERT OR IGNORE INTO aliases (alias, owner_email, created_date, created_at) VALUES (?, ?, ?, ?)",
-                    (full_addr, "app_public", today_ist(), now),
+                    (full_addr, user_email, today_ist(), now),
                 )
                 conn.commit()
                 conn.close()
@@ -2250,6 +2410,10 @@ class TempMailHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/app/delete_message":
+            user_email = self._get_session_email()
+            if not user_email or not user_email.endswith("@gmail.com"):
+                self._send_json({"ok": False, "error": "Unauthorized"}, status=401)
+                return
             uid = str(data.get("uid") or "").strip()
             if not uid:
                 self._send_json({"ok": False, "error": "uid required"}, status=400)
@@ -2270,6 +2434,10 @@ class TempMailHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/app/delete_inbox":
+            user_email = self._get_session_email()
+            if not user_email or not user_email.endswith("@gmail.com"):
+                self._send_json({"ok": False, "error": "Unauthorized"}, status=401)
+                return
             target_email = str(data.get("email") or "").strip().lower()
             if not target_email or "@" not in target_email:
                 self._send_json({"ok": False, "error": "valid email required"}, status=400)
