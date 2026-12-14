@@ -60,7 +60,7 @@ EXCLUDED_EMAILS = {
     if e.strip()
 }
 IMAP_POLL_SECONDS = max(2, int(os.environ.get("IMAP_POLL_SECONDS", "2")))
-RETENTION_HOURS = max(1, int(os.environ.get("RETENTION_HOURS", "24")))
+RETENTION_HOURS = max(0, int(os.environ.get("RETENTION_HOURS", "0")))  # 0 = Unlimited / permanent until user deletes
 
 
 def _pick_writable_dir() -> str:
@@ -247,11 +247,12 @@ def init_db() -> None:
 
 
 def warm_ram_cache_from_db() -> None:
-    cutoff = int(time.time()) - (RETENTION_HOURS * 3600)
     with DB_LOCK:
         conn = get_db()
-        conn.execute("DELETE FROM messages WHERE synced_at < ?", (cutoff,))
-        conn.commit()
+        if RETENTION_HOURS > 0:
+            cutoff = int(time.time()) - (RETENTION_HOURS * 3600)
+            conn.execute("DELETE FROM messages WHERE synced_at < ?", (cutoff,))
+            conn.commit()
         rows = conn.execute("SELECT * FROM messages ORDER BY timestamp DESC").fetchall()
         conn.close()
 
